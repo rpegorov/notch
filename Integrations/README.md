@@ -21,6 +21,12 @@ Create `~/Library/Application Support/Notch/Media` with mode 700, install the co
 
 Use the Agents tab to choose local or paired Orca environments. Notch calls the CLI in /Applications/Orca.app and periodically refreshes session summaries while enabled. Text replies target chat sessions on the selected machine. The CLI carries the message as a process argument. Do not paste secrets. After Orca admits the message, Notch checks the ticket on that same host. If the turn takes longer than seven seconds, use the status check button to look up that ticket without sending another message. If admission itself is uncertain, check the original chat before resending. A normal message cannot resolve a tool permission prompt.
 
+### Optional local status events
+
+The Orca plugin under `Integrations/Orca` shortens the refresh delay for terminal agents. It needs Orca 1.4.246 or later. Enable the local host in Notch, then review and validate the plugin with `orca plugin validate Integrations/Orca --json`. Install it through the usual Orca plugin flow only after reviewing the trusted-worker grant and `agent:read` capability.
+
+On a terminal status transition the plugin atomically replaces an empty marker under Application Support/Notch/Orca. Notch coalesces changes and retrieves fresh session data using the CLI. No terminal text, credentials or decision is accepted from the marker. Remote chat sessions still use the paired CLI, and regular refresh remains available without a plugin.
+
 ## Explicit permission and question hooks
 
 The optional helper requires Python 3.9+. From a checkout on each chosen host, run the user-scoped installer. It creates `~/.local/bin/notch-requests` and refuses to replace a different executable. It does not modify any agent or SSH configuration.

@@ -18,9 +18,12 @@ Run each only for integrations you configured. They query actual devices and app
 
 ```sh
 dist/Notch.app/Contents/MacOS/Notch --check-controls
+dist/Notch.app/Contents/MacOS/Notch --check-access
 dist/Notch.app/Contents/MacOS/Notch --check-orca
 dist/Notch.app/Contents/MacOS/Notch --check-drafta "Your test note"
 ```
+
+The access report checks already-running automation targets without prompting. Launch context affects privacy decisions, so verify the installed application's own status in Settings as well. To validate the optional Orca plugin without installing it, use `orca plugin validate Integrations/Orca --json` and `orca plugin test Integrations/Orca --json`.
 
 ## Opt-in end-to-end tests
 

@@ -8,6 +8,11 @@ import AppKit
             NativeMedia.serve()
             return
         }
+        if args.contains("--check-access") {
+            _ = NSApplication.shared
+            for row in await AccessReport.read() { print(row.id, "·", row.state.rawValue) }
+            return
+        }
         if args.contains("--check-controls") {
             probeControls()
             return

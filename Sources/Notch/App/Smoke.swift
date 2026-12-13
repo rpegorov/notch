@@ -10,6 +10,14 @@ extension NotchDelegate {
             exit(2)
         }
         let before = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main
+        ) { _ in
+            print("Notch activated during a passive check")
+            exit(11)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        guard !NSApp.isActive else { exit(11) }
         let panel = PanelController(hub: hub, offscreen: true)
         hub.start()
         hub.surface.transition(.idle)
@@ -45,7 +53,9 @@ extension NotchDelegate {
         let usage = 100.0 * (systemClock() - cpu) / 5
         let after = NSWorkspace.shared.frontmostApplication?.processIdentifier
         print("Offscreen idle sample:", baseline.duration(to: clock.now), "CPU %", usage)
-        print("Shelf original intact, pin restored, panel hidden, foreground unchanged:", before == after)
+        guard !panel.panel.isVisible, !panel.panel.isKeyWindow, !NSApp.isActive else { exit(11) }
+        print("Shelf original intact, pin restored, panel hidden, Notch inactive")
+        if before != after { print("Foreground application changed externally during observation") }
         panel.stop()
         hub.stop()
     }

@@ -13,6 +13,7 @@ import SwiftUI
     var feedback: Feedback = { _,_,_ in }
     private let orca = Orca()
     private var task: Task<Void, Never>?
+    private let updates = TerminalUpdates()
     private var refreshing = false
     private var refreshAgain = false
 
@@ -24,8 +25,19 @@ import SwiftUI
     }
 
     func start() {
-        task?.cancel()
+        stop()
         guard !enabled.isEmpty else { return }
+        if enabled.contains(AgentHost.local.id) {
+            do {
+                try updates.start { [weak self] in
+                    guard let self, self.enabled.contains(AgentHost.local.id) else { return }
+                    await self.refresh()
+                }
+                signalWarning = nil
+            } catch {
+                signalWarning = "События терминала недоступны. Список обновляется каждые 20 секунд."
+            }
+        }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -34,7 +46,9 @@ import SwiftUI
         }
     }
 
-    func stop() { task?.cancel() }
+    var signalWarning: String?
+
+    func stop() { task?.cancel(); updates.stop(); signalWarning = nil }
 
     func refresh() async {
         guard !refreshing else { refreshAgain = true; return }
@@ -126,6 +140,7 @@ struct AgentsView: View {
                 Text("Выберите компьютеры, чаты которых хотите видеть. Запросы разрешений подключаются отдельно в настройках.")
                     .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
+            if let warning = agents.signalWarning { Text(warning).font(.caption).foregroundStyle(.orange) }
             HookRequestsView()
             ForEach(agents.hosts) { host in
                 Toggle(host.name, isOn: Binding(get: { agents.enabled.contains(host.id) },

@@ -1,0 +1,13 @@
+{
+  "manifestVersion":2,
+  "execution":"trusted-worker",
+  "id":"notch-activity",
+  "name":"Notch Activity",
+  "version":"0.1.0",
+  "description":"Notify Notch of terminal agent status changes on this Mac. No messages or workspace details are published.",
+  "engines":{"orca":">=1.4.246"},
+  "author":{"name":"Notch contributors"},
+  "main":"main.mjs",
+  "capabilities":[{"kind":"agent:read"}],
+  "contributes":{"events":[{"on":"agent.status.changed"}]}
+}

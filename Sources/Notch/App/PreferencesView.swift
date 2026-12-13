@@ -32,6 +32,7 @@ struct PreferencesView: View {
                 }
                 if let problem = surface.rules.error { Text(problem).foregroundStyle(.orange) }
             }
+            AccessReportView()
             IntegrationSettings()
             if !failure.isEmpty { Text(failure).foregroundStyle(.orange) }
             Divider()
