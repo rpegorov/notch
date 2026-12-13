@@ -52,8 +52,48 @@ import AppKit
         window.cancelOperation(nil)
         settle()
         check(hub.surface.mode == .idle, "cancel did not dismiss")
+        var paused = false
+        hub.external.send = { id, command in
+            if case .pause = command { paused = id == "sample" }
+        }
+        hub.external.players = [.init(id: "sample", source: "IINA", title: "Fixture", artist: "",
+                                      isPlaying: true, position: 50, duration: 120, updated: Date())]
+        settle()
+        guard case .card(let card) = hub.surface.mode, card.track != nil else {
+            check(false, "track did not appear")
+            return
+        }
+        click(x: 313, fromTop: hub.surface.screenInset + 30)
+        check(paused, "compact pause did not reach the selected source")
+        checkLocalKeys()
+        settle()
+        checkLocalKeys(brightness: true)
+        settle()
+        click(x: 100, fromTop: hub.surface.screenInset + 30)
+        check(hub.surface.section == .now && hub.surface.mode == .hub, "HUD routing failed")
+        print("Playback card, pause dispatch and HUD routing OK")
         controller.stop()
         print("Offscreen panel clicks and restored geometry OK")
+    }
+
+    // Construct the same AppKit packet as a media key without posting a global event.
+    private func checkLocalKeys(brightness: Bool = false) {
+        let code = brightness ? 0x20a00 : 0x00a00
+        guard let event = NSEvent.otherEvent(with: .systemDefined, location: .zero,
+                                            modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                            context: nil, subtype: 8, data1: code, data2: -1)?.cgEvent
+        else { exit(14) }
+        var keys = HUDKeySequence()
+        let handled = keys.consume(event: event) { key, fine in
+            let level = LevelHUD(key.isDisplay ? .brightness : .volume, key.adjusted(0.5, fine: fine))
+            hub.surface.receive(level.activity)
+            return key == (brightness ? .brighter : .louder)
+        }
+        check(handled, "system key event decoding")
+        guard case .card(let event) = hub.surface.mode, event.hud?.level == 0.5625 else {
+            check(false, "missing HUD")
+            return
+        }
     }
 
     private func check(_ condition: Bool, _ message: String) {

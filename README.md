@@ -29,7 +29,7 @@ Click the display cutout or the menu bar icon, or press **Option-Command-N**. Pr
 | Area | What it does | Dependency |
 | --- | --- | --- |
 | Now | Switch and pin players, play, pause, seek and skip | Music or Spotify with Automation, or optional browser and IINA adapters |
-| Controls | Change output, input, volume, mute and per-display brightness | Core Audio, BetterDisplay for brightness and optional OSD |
+| Controls | Change output, input, volume, mute and per-display brightness | Core Audio, DisplayServices for built-in brightness, optional BetterDisplay for other displays |
 | Shelf | Drag files, folders, links, images and text between apps, pin, preview, share or AirDrop | Local filesystem and system sharing services |
 | Agents | Read session summaries and send a chat response on the selected Mac | Orca and optionally a paired host |
 | Decisions | View a concrete request and return a single decision or a text answer | Opt-in per-host helper for Codex, Claude Code, OpenCode or explicit questions |
@@ -42,7 +42,7 @@ See [integration setup](Integrations/README.md), [validation and manual checks](
 ## Boundaries and privacy
 
 - Apple does not expose every other app's notifications through UserNotifications. Banner mirroring is best effort and depends on the accessible window hierarchy. The original macOS banner can still appear.
-- Notch does not intercept every hardware key or disable system services. Audio hardware may expose fixed gain. BetterDisplay is a separate install.
+- HUD replacement is opt-in per key group and requires Accessibility. The event tap filters system-defined media events only. Volume and mute use Core Audio. Built-in brightness uses the private DisplayServices framework, which may change with macOS updates. Unsupported keys remain with macOS. BetterDisplay is optional.
 - Normal Orca chat responses do not resolve native permission prompts. A remote hook requires its own SSH connection. Hook files and the local account are a trust boundary. Keep your private keys outside the repository.
 - Inbox text is held in memory. Delivery rules, timer state, drafts, pinned shelf entries and local preferences persist. External media adapters write transient local state. Disabling an adapter in the panel does not uninstall the sender.
 - No telemetry or Notch account. Album artwork can load from the player-provided URL. Paired agents, optional integrations and Sparkle use their respective connections.

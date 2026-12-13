@@ -10,6 +10,7 @@ struct PreferencesView: View {
         @Bindable var surface = hub.surface
         VStack(alignment: .leading, spacing: 12) {
             Text(hub.shortcutAvailable ? "Открыть панель   ⌥ ⌘ N" : "Горячая клавиша занята").font(.headline)
+            HUDSettings()
             Toggle("Открывать при наведении", isOn: $hover)
             Toggle("Приглушить второстепенные события", isOn: $surface.quiet)
             Toggle("Скрыть новые события и очистить историю", isOn: $surface.privateMode)

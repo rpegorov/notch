@@ -42,6 +42,9 @@ import AppKit
         let controls = ControlsModel()
         controls.start()
         RunLoop.current.run(until: Date().addingTimeInterval(3))
+        if let id = controls.builtInID, let value = BuiltInBrightness.shared?.read(id) {
+            print("DisplayServices readback", Int((value * 100).rounded()))
+        }
         print("audio inputs=\(controls.inputs.count) outputs=\(controls.outputs.count) adjustable=\(controls.isVolumeAdjustable)")
         print("screens=\(controls.displays.count) brightness=\(controls.brightnessAvailable ? String(controls.brightnessPercent) : "unavailable") \(controls.betterDisplay.detail)")
         controls.stop()
@@ -60,7 +63,7 @@ import AppKit
             return
         }
         if let i = args.firstIndex(of: "--render"), args.indices.contains(i + 1) {
-            delegate.render(path: args[i + 1])
+            delegate.render(path: args[i + 1], example: args.contains("--player-example"))
             return
         }
         application.delegate = delegate
@@ -77,7 +80,7 @@ import AppKit
         controller = panel
         hub.surface.hideSecondary = { NSApp.currentSystemPresentationOptions.contains(.fullScreen) }
         panel.install()
-        hub.start()
+        hub.start(manageHUD: true)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(hide),
             name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(hide),
@@ -107,15 +110,29 @@ import AppKit
         controller?.close()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let session = hub.controls.hudSession
+        guard session.needsRestore else { return .terminateNow }
+        Task {
+            await session.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         controller?.stop()
         hub.stop()
     }
 
     /// Exercise the actual SwiftUI hierarchy in an unordered host, without stealing focus.
-    func render(path: String) {
+    func render(path: String, example: Bool) {
         let container = URL(fileURLWithPath: path, isDirectory: true)
-        hub.controls.start()
+        if example {
+            hub.external.players = [.init(id: "sample", source: "IINA", title: "Night Train",
+                                          artist: "Live Session", isPlaying: true, position: 97,
+                                          duration: 249, updated: Date())]
+        } else { hub.controls.start() }
         defer { hub.controls.stop() }
         RunLoop.current.run(until: Date().addingTimeInterval(1.6))
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 496, height: 494),
@@ -125,13 +142,40 @@ import AppKit
         hub.surface.screenInset = 32
         do {
             try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
-            for (i, section) in SectionID.allCases.enumerated() {
-                hub.surface.open(section)
+            func capture(_ name: String) throws {
+                if example { RunLoop.current.run(until: Date().addingTimeInterval(0.35)) }
                 view.layoutSubtreeIfNeeded()
                 guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
                 view.cacheDisplay(in: view.bounds, to: rep)
                 guard let png = rep.representation(using: .png, properties: [:]) else { exit(1) }
-                try png.write(to: container.appending(path: "screen-\(i).png"))
+                try png.write(to: container.appending(path: name))
+            }
+            for (i, section) in SectionID.allCases.enumerated() {
+                hub.surface.open(section)
+                try capture("screen-\(i).png")
+            }
+            if example, let player = hub.media.resolveActive(externalPlayers: hub.external.players) {
+                window.setContentSize(NSSize(width: 348, height: 96))
+                hub.surface.transition(.card(.init(symbol: "play.rectangle", title: player.title,
+                                                    detail: player.name, section: .now, track: TrackIdentity(player))))
+                try capture("track.png")
+                let size = HUDStyle.current.size
+                hub.surface.screenInset = HUDPosition.current == .notch ? 32 : 0
+                window.setContentSize(NSSize(width: size.width, height: size.height + hub.surface.screenInset))
+                hub.surface.transition(.card(LevelHUD(.volume, 0.65).activity))
+                try capture("volume.png")
+                hub.surface.transition(.card(LevelHUD(.brightness, 0.42).activity))
+                try capture("brightness.png")
+                let settings = NSHostingView(rootView: HUDSettings(expanded: true)
+                    .padding(20).frame(width: 496).background(.black).foregroundStyle(.white)
+                    .toggleStyle(.switch).controlSize(.small).tint(.mint)
+                    .environment(\.colorScheme, .dark).environment(hub))
+                window.contentView = settings
+                window.setContentSize(settings.fittingSize)
+                settings.layoutSubtreeIfNeeded()
+                guard let rep = settings.bitmapImageRepForCachingDisplay(in: settings.bounds) else { exit(1) }
+                settings.cacheDisplay(in: settings.bounds, to: rep)
+                try rep.representation(using: .png, properties: [:])?.write(to: container.appending(path: "hud-settings.png"))
             }
         } catch { print(error); exit(1) }
     }

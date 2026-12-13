@@ -18,10 +18,13 @@ import Observation
     var shortcutAvailable = false
     var isOpen = false
 
-    func start() {
+    func start(manageHUD: Bool = false) {
         surface.rules.start()
         media.feedback = { [weak self] icon, title, text in
             self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .now, priority: 4))
+        }
+        controls.showLevel = { [weak self] hud in
+            self?.surface.receive(hud.activity)
         }
         controls.feedback = { [weak self] icon, title, text in
             self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .now, priority: 0))
@@ -53,7 +56,15 @@ import Observation
         upcoming.start()
         capture.start()
         media.start()
-        controls.start()
+        controls.start(manageHUD: manageHUD)
+        if manageHUD {
+            controls.keys.perform = { [weak self] key, fine in
+                guard let self, !surface.suspended, !surface.privateMode,
+                      surface.mode != .drop, surface.rules[.controls] == .card else { return false }
+                return controls.handleKey(key, fine: fine)
+            }
+            controls.keys.refresh()
+        }
         shelf.start()
     }
 

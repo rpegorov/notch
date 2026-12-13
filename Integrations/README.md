@@ -4,7 +4,20 @@ Enable only the features you use. The app does not install hooks, modify your SS
 
 ## Music, displays and audio
 
-Allow Automation for running Music or Spotify when enabling native playback. A player must be open to receive commands. See the [BetterDisplay integration guide](https://betterdisplay.pro/guide/integration/third-party-apps/). Enable notification-based integration for brightness. For external OSD, enable Dispatch OSD notifications, then disable the extra overlay in BetterDisplay keyboard settings if you see two indicators. Standard macOS hotkeys still belong to the system. Some output devices have fixed gain.
+Allow Automation for running Music or Spotify when enabling native playback. A player must be open to receive commands. The selected source gets a short playback card when a track starts. Click the artwork or title to open Now, or use its play/pause button directly. Only finite tracks with a known duration show a scrubber. Browser and IINA sources supply metadata without artwork.
+
+### Standalone HUD
+
+Open «Настройки → HUD · звук и яркость». Choose a style, position, transition, color, percentage visibility and duration. Click the preview to replay without changing hardware settings. Reduce Motion overrides animation preferences.
+
+Enable volume/mute and built-in brightness independently. Grant Notch Accessibility access and press «Проверить». Only successfully handled system-defined keys are consumed. Hold Option and Shift together for fine control. Privacy mode and any delivery rule other than «Карточка» leave the keys with macOS. Disable competing keyboard handlers for the same keys. The display adapter dynamically loads the private DisplayServices framework for the built-in panel. If unavailable, macOS keeps brightness key handling.
+
+### Optional BetterDisplay integration
+
+1. In [BetterDisplay keyboard settings](https://betterdisplay.pro/guide/interface-reference/settings/keyboard/native-keyboard-control/), enable the brightness and audio listeners for keys and devices you want BetterDisplay to handle. Check that the listeners are active. Keys passed through to macOS retain the native HUD. Some outputs have fixed gain.
+2. Enable notification-based integration under Application → Integration & AI in BetterDisplay. In Notch settings, open «HUD · звук и яркость → Дополнительно · BetterDisplay» and enable «Заменить HUD BetterDisplay». Keep «Звук и яркость» set to «Карточка» and privacy mode off.
+3. Notch saves the basic overlay and dispatch preferences, enables dispatch, disables BetterDisplay’s basic overlay and verifies both values. Custom overlays stay untouched. Turning replacement off or quitting normally restores the saved settings. If BetterDisplay is unavailable, reconnect and retry. After a forced quit, reopen Notch and turn replacement off to restore. See the [integration protocol](https://betterdisplay.pro/guide/integration/third-party-apps/).
+4. For manual setup, leave replacement off and enable OSD dispatch yourself. The separate receiving switch controls whether Notch shows those events. Hide duplicate overlays in BetterDisplay keyboard settings.
 
 ## Chrome and Safari
 

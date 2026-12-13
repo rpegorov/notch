@@ -46,7 +46,9 @@ struct TopEdge {
         switch mode {
         case .idle: raw = .init(width: max(84, (rightStart ?? 0) - (leftEnd ?? 0)), height: max(inset, 5))
         case .hub: raw = .init(width: 496, height: 462 + inset)
-        case .card: raw = .init(width: 348, height: 64 + inset)
+        case .card(let event):
+            let size = event.hud == nil ? CGSize(width: 348, height: 64) : HUDStyle.current.size
+            raw = .init(width: size.width, height: size.height + inset)
         case .drop: raw = .init(width: 410, height: 118 + inset)
         }
         let width = min(raw.width, frame.width)
@@ -169,6 +171,11 @@ struct TopEdge {
         hub.surface.screenInset = edge.inset
         hub.isOpen = mode == .hub
         var rect = edge.rect(mode)
+        if case .card(let item) = mode, item.hud != nil, HUDPosition.current != .notch {
+            let visible = s.visibleFrame.intersection(s.frame.insetBy(dx: 0, dy: edge.inset))
+            rect = HUDPosition.current.rect(size: HUDStyle.current.size, visible: visible)
+            hub.surface.screenInset = 0
+        }
         if offscreen {
             rect.origin.x = (NSScreen.screens.map { $0.frame.minX }.min() ?? 0) - 4096
             rect.origin.y = (NSScreen.screens.map { $0.frame.minY }.min() ?? 0) - 4096

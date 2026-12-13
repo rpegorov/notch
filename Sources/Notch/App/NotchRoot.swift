@@ -5,11 +5,18 @@ struct NotchRoot: View {
     @Environment(Hub.self) private var hub
     @Environment(\.accessibilityReduceMotion) private var reduce
     @AppStorage("expandOnHover") private var expandOnHover = false
+    @AppStorage("hud.position") private var position = HUDPosition.notch
+    @AppStorage("hud.motion") private var hudMotion = HUDMotion.smooth
+    @AppStorage("hud.style") private var hudStyle = HUDStyle.contour
     @State private var hovering = false
     @State private var dragTarget = false
 
     var body: some View {
+        let active = hub.media.resolveActive(externalPlayers: hub.external.players)
+        let playing = active.flatMap { $0.isPlaying && $0.hasTrack ? TrackIdentity($0) : nil }
         let surface = hub.surface
+        let isLevel: Bool = if case .card(let item) = surface.mode { item.hud != nil } else { false }
+        let topRadius: CGFloat = isLevel && position != .notch ? 26 : 0
         ZStack(alignment: .top) {
             if surface.mode == .idle {
                 Color.black.opacity(0.001)
@@ -28,9 +35,22 @@ struct NotchRoot: View {
                     switch surface.mode {
                     case .idle: EmptyView()
                     case .card(let event):
-                        Button { surface.open(event.section) } label: {
-                            ActivityRow(event: event).padding(.horizontal, 18).frame(height: 60)
-                        }.buttonStyle(.plain)
+                        Group {
+                            if let active, event.track == TrackIdentity(active) {
+                                PlaybackCard(player: active).padding(.horizontal, 18)
+                            } else {
+                                Button { surface.open(event.section) } label: {
+                                    if let hud = event.hud {
+                                        LevelRow(hud: hud)
+                                            .padding(.horizontal, 18)
+                                            .frame(maxWidth: .infinity, minHeight: hudStyle.size.height)
+                                            .contentShape(Rectangle())
+                                    } else {
+                                        ActivityRow(event: event).padding(.horizontal, 18)
+                                    }
+                                }.buttonStyle(.plain)
+                            }
+                        }.frame(height: event.hud == nil ? 60 : hudStyle.size.height)
                     case .hub: WorkspaceView()
                     case .drop:
                         Image(systemName: "tray.and.arrow.down").font(.system(size: 30)).foregroundStyle(.mint)
@@ -40,14 +60,19 @@ struct NotchRoot: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26))
+                .background(.black, in: UnevenRoundedRectangle(topLeadingRadius: topRadius, bottomLeadingRadius: 26, bottomTrailingRadius: 26, topTrailingRadius: topRadius))
                 .overlay(alignment: .top) {
                     if dragTarget { RoundedRectangle(cornerRadius: 23).strokeBorder(.mint, lineWidth: 2).allowsHitTesting(false) }
                 }
-                .transition(.scale(scale: 0.84, anchor: .top).combined(with: .opacity))
+                .transition(isLevel ? hudMotion.transition : .scale(scale: 0.84, anchor: .top).combined(with: .opacity))
             }
         }
-        .animation(reduce ? nil : .snappy(duration: 0.18), value: surface.mode)
+        .animation(reduce ? nil : (isLevel ? hudMotion.animation : .snappy(duration: 0.18)), value: surface.mode)
+        .onChange(of: playing, initial: true) {
+            guard let playing, let active else { return }
+            surface.receive(.init(symbol: "play.rectangle", title: active.title, detail: active.displayArtist,
+                                  section: .now, priority: 4, source: "media.track", track: playing))
+        }
         .preferredColorScheme(.dark)
         .environment(\.colorScheme, .dark)
         .foregroundStyle(.white)
@@ -105,7 +130,9 @@ struct WorkspaceView: View {
                 pageContent.frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 12).padding(.bottom, 16)
             }.scrollIndicators(.never).id(surface.section)
-            if let banner = surface.banner {
+            if let hud = surface.inlineHUD {
+                LevelRow(hud: hud).padding(.vertical, 10)
+            } else if let banner = surface.banner {
                 Text(banner).font(.caption).lineLimit(2).foregroundStyle(.mint).padding(.bottom, 8)
             }
         }.padding(.horizontal, 20)

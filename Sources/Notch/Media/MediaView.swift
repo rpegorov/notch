@@ -52,7 +52,7 @@ struct MediaView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: active?.id) { draftSeek = nil }
+        .onChange(of: active.map(TrackIdentity.init)) { draftSeek = nil }
     }
 
     private func send(_ control: MediaControl, to player: UnifiedPlayer) {
@@ -141,6 +141,8 @@ private struct MediaNowPlaying: View {
     @Binding var draftSeek: Double?
     let control: (MediaControl) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
     private var sliderMaximum: Double { max(player.duration, 0.001) }
 
     private var displayedPosition: Double {
@@ -149,55 +151,53 @@ private struct MediaNowPlaying: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                artworkThumbnail
-
+            HStack(spacing: 14) {
+                Cover(player: player, artwork: artwork, size: 74)
+                    .scaleEffect(player.isPlaying || reduce ? 1 : 0.9)
+                    .animation(reduce ? nil : .snappy(duration: 0.24), value: player.isPlaying)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(player.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(player.displayArtist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    HStack(spacing: 4) {
-                        Image(systemName: player.source.symbol)
-                        Text(player.name)
-                        if player.isPlaying {
-                            Text("· играет")
-                                .foregroundStyle(.mint)
-                        }
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    Label(player.isPlaying ? "Играет" : "Пауза", systemImage: player.isPlaying ? "waveform" : "pause.fill")
+                        .font(.caption.weight(.medium)).foregroundStyle(.mint)
+                    Text(player.hasTrack ? player.title : player.name).font(.title3.bold())
+                        .help(player.title)
+                    Text(player.displayArtist).foregroundStyle(.secondary)
                 }
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if player.externalID == nil {
+                    transportButton("arrow.up.forward.app", label: "Открыть плеер") { control(.open) }
+                }
+            }
+            .id(TrackIdentity(player))
+            .transition(.opacity)
+
+            if player.duration > 0 {
+                VStack(spacing: 2) {
+                    Slider(
+                        value: Binding(
+                            get: { min(max(displayedPosition, 0), sliderMaximum) },
+                            set: { draftSeek = $0 }
+                        ),
+                        in: 0...sliderMaximum
+                    ) { editing in
+                        guard !editing, let target = draftSeek else { return }
+                        draftSeek = nil
+                        control(.seek(target))
+                    }
+                    .tint(.mint)
+
+                    HStack {
+                        Text(MediaModel.timeText(displayedPosition))
+                        Spacer()
+                        Text(MediaModel.timeText(player.duration))
+                    }
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
             }
 
-            VStack(spacing: 2) {
-                Slider(
-                    value: Binding(
-                        get: { min(max(displayedPosition, 0), sliderMaximum) },
-                        set: { draftSeek = $0 }
-                    ),
-                    in: 0...sliderMaximum
-                ) { editing in
-                    guard !editing, let target = draftSeek else { return }
-                    draftSeek = nil
-                    control(.seek(target))
-                }
-                .tint(.mint)
-
-                HStack {
-                    Text(MediaModel.timeText(displayedPosition))
-                    Spacer()
-                    Text(MediaModel.timeText(player.duration))
-                }
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 16) {
+            HStack(spacing: 26) {
+                Spacer(minLength: 0)
                 transportButton("backward.fill", label: "Предыдущий трек") {
                     control(.previous)
                 }
@@ -207,9 +207,9 @@ private struct MediaNowPlaying: View {
                 } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.mint)
-                        .frame(width: 38, height: 38)
-                        .background(.mint.opacity(0.16), in: Circle())
+                        .foregroundStyle(.black)
+                        .frame(width: 42, height: 42)
+                        .background(.mint, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .help(player.isPlaying ? "Пауза" : "Воспроизвести")
@@ -220,30 +220,21 @@ private struct MediaNowPlaying: View {
                 }
 
                 Spacer(minLength: 0)
-
-                transportButton("arrow.up.forward.app", label: "Открыть плеер") {
-                    control(.open)
+            }
+        }
+        .padding(14)
+        .background {
+            ZStack {
+                Color.white.opacity(0.055)
+                if let artwork {
+                    Image(nsImage: artwork).resizable().scaledToFill()
+                        .blur(radius: 32).opacity(0.25).accessibilityHidden(true)
+                } else {
+                    LinearGradient(colors: [.mint.opacity(0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
-            }
+            }.clipShape(RoundedRectangle(cornerRadius: 18))
         }
-    }
-
-    @ViewBuilder private var artworkThumbnail: some View {
-        Group {
-            if let artwork {
-                Image(nsImage: artwork)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "music.note")
-                    .font(.system(size: 25))
-                    .foregroundStyle(.mint)
-            }
-        }
-        .frame(width: 64, height: 64)
-        .background(.white.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .accessibilityLabel("Обложка трека")
+        .animation(reduce ? nil : .easeOut(duration: 0.22), value: TrackIdentity(player))
     }
 
     private func transportButton(

@@ -289,3 +289,80 @@ private func osd(displayID: Int?) -> OsdNotification {
         #expect((0...1).contains(value))
     }
 }
+
+@Test func levelHUDDecodesOSD() throws {
+    func decode(_ json: String) throws -> LevelHUD? {
+        LevelHUD(osd: try JSONDecoder().decode(OsdNotification.self, from: Data(json.utf8)))
+    }
+    #expect(try decode(#"{"systemIconID":3,"value":8,"maxValue":16}"#) == LevelHUD(.volume, 0.5))
+    #expect(try decode(#"{"systemIconID":4,"controlTarget":"volume","value":1}"#) == LevelHUD(.mute, 0))
+    #expect(try decode(#"{"controlTarget":"keyboardBrightness","value":0.25}"#) == LevelHUD(.keyboard, 0.25))
+    #expect(try decode(#"{"controlTarget":"contrast","value":0.8}"#) == LevelHUD(.contrast, 0.8))
+    #expect(try decode(#"{"systemIconID":1,"lock":true}"#) == LevelHUD(.brightness, nil, locked: true))
+    #expect(try decode(#"{"systemIconID":3,"maxValue":0,"value":9}"#) == nil)
+    #expect(try decode(#"{"controlTarget":"other","value":1}"#) == nil)
+    #expect(LevelHUD(osd: osd(displayID: 1)) == LevelHUD(.brightness, 0.5))
+}
+
+@Test @MainActor func levelHUDBurstKeepsLatestAndRespectsHub() {
+    let surface = Surface()
+    surface.receive(LevelHUD(.volume, 0.12).activity)
+    surface.receive(LevelHUD(.volume, 0.73).activity)
+    let last = LevelHUD(.brightness, 0.5).activity
+    surface.receive(last)
+    #expect(surface.mode == .card(last))
+    #expect(surface.history.pending.isEmpty)
+    #expect(surface.history.history.count == 1)
+    surface.open(.files)
+    surface.receive(LevelHUD(.mute, 0).activity)
+    #expect(surface.mode == .hub)
+    #expect(surface.section == .files)
+    #expect(surface.inlineHUD == LevelHUD(.mute, 0))
+    surface.transition(.idle)
+    #expect(surface.inlineHUD == nil)
+}
+
+@MainActor private final class HUDProvider {
+    var values = ["osdShowBasic": "on", "osdIntegrationNotification": "off", "osdShowCustom": "on"]
+    var writes = 0
+    var unreachable = false
+    var partial = false
+
+    func request(_ commands: [String], _ parameters: [String: String?]) async -> IntegrationNotificationResponseData? {
+        guard !unreachable else { return nil }
+        if commands == ["set"] {
+            writes += 1
+            for (key, value) in parameters where !partial || key == "osdShowBasic" { values[key] = value }
+        }
+        return .init(uuid: nil, result: true, payload: parameters.keys.first.flatMap { values[$0] })
+    }
+}
+
+@Test @MainActor func levelHUDSessionRestoresAfterQuitAndPartialFailure() async throws {
+    let name = "NotchHUDTests-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let provider = HUDProvider()
+    let original = provider.values
+    let session = HUDSession(defaults: defaults, request: provider.request)
+    session.configure(true)
+    while session.busy { await Task.yield() }
+    #expect(provider.values["osdShowBasic"] == "off")
+    #expect(provider.values["osdIntegrationNotification"] == "on")
+    #expect(provider.values["osdShowCustom"] == "on")
+    await session.shutdown()
+    #expect(provider.values == original)
+
+    let next = HUDSession(defaults: defaults, request: provider.request)
+    provider.partial = true
+    next.resume()
+    while next.busy { await Task.yield() }
+    #expect(provider.values == original)
+    #expect(!next.needsRestore)
+    let writes = provider.writes
+    provider.unreachable = true
+    next.resume()
+    while next.busy { await Task.yield() }
+    #expect(provider.writes == writes)
+    #expect(next.message != nil)
+}

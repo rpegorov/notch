@@ -16,6 +16,7 @@ struct ControlsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .tint(.mint)
+        .onAppear { model.readBrightness() }
     }
 
     // MARK: Audio
@@ -129,30 +130,38 @@ struct ControlsView: View {
                         .help("Яркость сразу на всех экранах")
                 }
             }
-            switch model.betterDisplay {
-            case .available:
+            if model.brightnessAvailable || model.builtInID != nil && model.displays.count > 1 {
                 availableBrightness
-            case .unknown:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(model.betterDisplay.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            case .unavailable(let text):
-                HStack(spacing: 8) {
-                    Image(systemName: "display")
-                        .foregroundStyle(.secondary)
-                    Text(text)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Spacer(minLength: 4)
-                    Button("Проверить") { model.refreshBetterDisplay() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                        .help("Повторить подключение к BetterDisplay")
-                }
+            } else {
+                brightnessFallback
+            }
+        }
+    }
+
+    @ViewBuilder private var brightnessFallback: some View {
+        switch model.betterDisplay {
+        case .available:
+            availableBrightness
+        case .unknown:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(model.betterDisplay.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .unavailable(let text):
+            HStack(spacing: 8) {
+                Image(systemName: "display")
+                    .foregroundStyle(.secondary)
+                Text(text)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                Button("Проверить") { model.refreshBetterDisplay() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Повторить подключение к BetterDisplay")
             }
         }
     }

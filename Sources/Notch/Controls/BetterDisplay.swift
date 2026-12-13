@@ -20,6 +20,7 @@ struct IntegrationNotificationResponseData: Codable, Equatable, Sendable {
 struct OsdNotification: Codable, Equatable, Sendable {
     var displayID: Int?
     var systemIconID: Int?
+    var lock: Bool?
     var customSymbol: String?
     var text: String?
     var controlTarget: String?

@@ -90,7 +90,6 @@ enum NativeMedia {
             routes[info.id] = folder
             let previous = old.first { $0.id == info.id }
             let changed = previous?.title != info.title || previous?.isPlaying != info.isPlaying
-            if info.isPlaying && changed { feedback("play.rectangle", info.title, info.source) }
             players.append(ExternalPlayer(id: info.id, source: info.source, title: info.title, artist: info.artist,
                 isPlaying: info.isPlaying, position: info.position, duration: info.duration,
                 updated: changed ? date : previous?.updated ?? date))

@@ -27,6 +27,8 @@ struct Activity: Identifiable, Equatable {
     let date = Date()
     var priority: Int = 3
     var source: String?
+    var hud: LevelHUD?
+    var track: TrackIdentity?
     var key: String { source ?? symbol }
 }
 
@@ -62,6 +64,10 @@ struct ActivityQueue {
     var section = SectionID.now
     var history = ActivityQueue()
     let rules = ActivityRules()
+    private var levelDuration: Double {
+        let value = UserDefaults.standard.double(forKey: "hud.duration")
+        return (0.6...3).contains(value) ? value : 1.2
+    }
     var screenInset: CGFloat = 0
     var quiet = UserDefaults.standard.bool(forKey: "quiet") {
         didSet { UserDefaults.standard.set(quiet, forKey: "quiet") }
@@ -72,6 +78,8 @@ struct ActivityQueue {
     var suspended = false
     var hideSecondary: () -> Bool = { false }
     private var snoozed: [UUID: Task<Void, Never>] = [:]
+    private(set) var inlineHUD: LevelHUD?
+    private var levelExpiry: Task<Void, Never>?
     var banner: String?
     var change: (Mode) -> Void = { _ in }
     var dismiss: () -> Void = {}
@@ -86,6 +94,8 @@ struct ActivityQueue {
 
     func transition(_ newMode: Mode) {
         expiry?.cancel()
+        levelExpiry?.cancel()
+        inlineHUD = nil
         mode = newMode
         change(newMode)
     }
@@ -107,7 +117,7 @@ struct ActivityQueue {
             guard !Task.isCancelled, let self else { return }
             self.snoozed[item.id] = nil
             self.receive(Activity(symbol: item.symbol, title: item.title, detail: item.detail,
-                                  section: item.section, priority: item.priority, source: item.source))
+                                  section: item.section, priority: item.priority, source: item.source, hud: item.hud))
         }
     }
 
@@ -120,6 +130,14 @@ struct ActivityQueue {
     func receive(_ item: Activity) {
         guard !privateMode, !suspended, rules[item.channel] != .off else { return }
         let allowed = rules[item.channel] == .card && mode != .hub && mode != .drop && (item.priority <= 2 || (!quiet && !hideSecondary()))
+        if mode == .hub, rules[item.channel] == .card, let hud = item.hud {
+            inlineHUD = hud
+            levelExpiry?.cancel()
+            levelExpiry = Task { [weak self, levelDuration] in
+                try? await Task.sleep(for: .seconds(levelDuration))
+                if !Task.isCancelled { self?.inlineHUD = nil }
+            }
+        }
         history.add(item, present: allowed)
         guard allowed else { return }
         if case .card(let active) = mode {
@@ -131,7 +149,7 @@ struct ActivityQueue {
         guard let first = history.pop() else { transition(.idle); return }
         transition(.card(first))
         expiry = Task {
-            try? await Task.sleep(for: .seconds(first.priority == 0 ? 1.2 : 3.5))
+            try? await Task.sleep(for: .seconds(first.hud != nil ? levelDuration : (first.priority == 0 ? 1.2 : 3.5)))
             guard !Task.isCancelled else { return }
             advance()
         }

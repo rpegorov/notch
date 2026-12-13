@@ -30,6 +30,11 @@ struct VolumeState: Equatable, Sendable {
 final class ControlsModel {
     var feedback: Feedback = { _, _, _ in }
 
+    var showLevel: (LevelHUD) -> Void = { _ in }
+    var externalHUD = UserDefaults.standard.object(forKey: "externalHUD") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(externalHUD, forKey: "externalHUD") }
+    }
+
     private(set) var outputs: [AudioDevice] = []
     private(set) var inputs: [AudioDevice] = []
     private(set) var outputID: AudioDeviceID = 0
@@ -44,7 +49,71 @@ final class ControlsModel {
     private(set) var betterDisplay: BetterDisplayAvailability = .unknown
 
     private let engine = CoreAudioEngine()
-    private let client = BetterDisplayClient()
+    private let client: BetterDisplayClient
+    let hudSession: HUDSession
+    let keys = HUDKeys()
+    private let panel = BuiltInBrightness.shared
+    private var lastPanelWrite: (value: Double, date: Date)?
+
+    var builtInID: CGDirectDisplayID? {
+        displays.first { CGDisplayIsBuiltin($0.id) != 0 }?.id
+    }
+
+    private var nativeTarget: CGDirectDisplayID? {
+        guard let id = builtInID, brightnessTargets.map(\.id) == [id] else { return nil }
+        return id
+    }
+
+    @discardableResult
+    private func readPanel() -> Bool {
+        guard let id = nativeTarget, let value = panel?.read(id) else { return false }
+        brightnessValues[id] = value
+        brightnessAvailable = true
+        brightness = value
+        return true
+    }
+
+    private func writePanel(_ value: Double, id: CGDirectDisplayID, announce: Bool) -> Bool {
+        guard panel?.write(value, to: id) == true else { return false }
+        lastPanelWrite = (value, Date())
+        brightnessValues[id] = value
+        if nativeTarget == id {
+            brightness = value
+            brightnessAvailable = true
+        }
+        if announce { showLevel(LevelHUD(.brightness, value)) }
+        return true
+    }
+
+    func handleKey(_ key: HUDKey, fine: Bool) -> Bool {
+        if key.isDisplay {
+            guard let id = builtInID, let observed = panel?.read(id) else { return false }
+            // DisplayServices may still be fading toward the last requested level.
+            let level = lastPanelWrite.flatMap { Date().timeIntervalSince($0.date) < 0.25 ? $0.value : nil }
+            return writePanel(key.adjusted(level ?? observed, fine: fine), id: id, announce: true)
+        }
+        guard outputID != 0, engine.defaultDevice(input: false) == outputID else { return false }
+        refreshVolume()
+        let before = volume
+        if key == .mute {
+            guard before.canMute else { return false }
+            volume = VolumeState(capability: engine.setMuted(!before.isMuted, for: outputID))
+            guard volume.isMuted != before.isMuted else { return false }
+        } else {
+            guard before.isAdjustable else { return false }
+            if before.isMuted {
+                guard before.canMute else { return false }
+                volume = VolumeState(capability: engine.setMuted(false, for: outputID))
+                guard !volume.isMuted else { return false }
+            }
+            let target = key.adjusted(before.level, fine: fine)
+            volume = VolumeState(capability: engine.setVolume(target, for: outputID))
+            guard volume.isAvailable, target == before.level || volume.level != before.level || before.isMuted
+            else { return false }
+        }
+        showLevel(LevelHUD(volume.isMuted ? .mute : .volume, volume.isAvailable ? volume.level : nil))
+        return true
+    }
     private var running = false
     private var screenObserver: NSObjectProtocol?
     private var probeTask: Task<Void, Never>?
@@ -55,7 +124,13 @@ final class ControlsModel {
     private var echoSuppressor = BrightnessEchoSuppressor()
     private var readGeneration = 0
 
-    init() {}
+    init() {
+        let client = BetterDisplayClient()
+        self.client = client
+        hudSession = HUDSession { commands, parameters in
+            await client.request(commands: commands, parameters: parameters)
+        }
+    }
 
     var isVolumeAdjustable: Bool { volume.isAdjustable }
 
@@ -83,7 +158,7 @@ final class ControlsModel {
 
     // MARK: Lifecycle
 
-    func start() {
+    func start(manageHUD: Bool = false) {
         guard !running else { return }
         running = true
         let client = client
@@ -94,15 +169,21 @@ final class ControlsModel {
                 guard let self else { return }
                 if launched {
                     self.refreshBetterDisplay()
+                    if manageHUD { self.hudSession.resume() }
                 } else {
                     self.betterDisplay = .unavailable("BetterDisplay не запущен")
-                    self.brightnessAvailable = false
+                    if self.allDisplays {
+                        self.allDisplays = false
+                        self.selectedDisplayID = self.builtInID
+                    }
+                    self.brightnessAvailable = self.readPanel()
                     self.readTask?.cancel()
                     self.readTask = nil
                     self.readGeneration += 1
                 }
             }
         })
+        if manageHUD { hudSession.resume() }
         engine.start { [weak self] change in
             Task { @MainActor in self?.handle(change) }
         }
@@ -121,6 +202,7 @@ final class ControlsModel {
     func stop() {
         guard running else { return }
         running = false
+        keys.stop()
         probeTask?.cancel()
         probeTask = nil
         readTask?.cancel()
@@ -179,8 +261,7 @@ final class ControlsModel {
         guard outputID != 0, isVolumeAdjustable else { return }
         volume = VolumeState(capability: engine.setVolume(level, for: outputID))
         guard announce else { return }
-        let symbol = volume.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"
-        feedback(symbol, "Громкость", "\(volume.percent)%")
+        showLevel(LevelHUD(volume.isMuted ? .mute : .volume, volume.level))
     }
 
     func previewVolume(_ level: Double) { setVolume(level, announce: false) }
@@ -193,11 +274,7 @@ final class ControlsModel {
     func setMuted(_ muted: Bool) {
         guard outputID != 0, volume.canMute else { return }
         volume = VolumeState(capability: engine.setMuted(muted, for: outputID))
-        if volume.isMuted {
-            feedback("speaker.slash.fill", "Звук выключен", outputName)
-        } else {
-            feedback("speaker.wave.2.fill", "Звук включён", outputName)
-        }
+        showLevel(LevelHUD(volume.isMuted ? .mute : .volume, volume.isAvailable ? volume.level : nil))
     }
 
     func toggleMute() { setMuted(!volume.isMuted) }
@@ -234,11 +311,11 @@ final class ControlsModel {
             selectedDisplayID = NSScreen.main.flatMap(Self.displayID(of:)) ?? displays.first?.id
         }
         if displays.count <= 1 { allDisplays = false }
-        if betterDisplay.isAvailable {
-            readBrightness()
-        } else {
-            brightnessAvailable = false
+        if !betterDisplay.isAvailable, let builtInID {
+            selectedDisplayID = builtInID
+            allDisplays = false
         }
+        readBrightness()
     }
 
     func selectScreen(_ id: CGDirectDisplayID) {
@@ -271,7 +348,7 @@ final class ControlsModel {
         readTask?.cancel()
         readTask = nil
         readGeneration += 1
-        brightnessAvailable = false
+        brightnessAvailable = readPanel()
         guard BetterDisplayClient.isRunning() else {
             betterDisplay = .unavailable("BetterDisplay не запущен")
             return
@@ -288,13 +365,13 @@ final class ControlsModel {
     }
 
     func readBrightness() {
-        guard betterDisplay.isAvailable else { return }
+        readTask?.cancel()
+        if readPanel() { return }
         let targets = brightnessTargets
-        guard !targets.isEmpty else {
+        guard betterDisplay.isAvailable, !targets.isEmpty else {
             brightnessAvailable = false
             return
         }
-        readTask?.cancel()
         readGeneration += 1
         let generation = readGeneration
         let client = client
@@ -329,13 +406,18 @@ final class ControlsModel {
     func previewBrightness(_ level: Double) { scheduleBrightness(level, announce: false) }
 
     func commitBrightness() {
-        guard betterDisplay.isAvailable, brightnessAvailable else { return }
+        guard brightnessAvailable else { return }
         scheduleBrightness(brightness, announce: true)
     }
 
     private func scheduleBrightness(_ raw: Double, announce: Bool) {
-        guard betterDisplay.isAvailable else { return }
+        guard raw.isFinite else { return }
         let value = min(max(raw, 0), 1)
+        if let id = nativeTarget, writePanel(value, id: id, announce: announce) { return }
+        guard betterDisplay.isAvailable else {
+            brightnessAvailable = false
+            return
+        }
         brightness = value
         if var pending = pendingBrightness {
             pending.value = value
@@ -375,8 +457,11 @@ final class ControlsModel {
             brightnessAvailable = true
         }
         guard announce else { return }
-        let title = targets.count > 1 ? "Яркость всех экранов" : "Яркость"
-        feedback("sun.max.fill", title, "\(Int((value * 100).rounded()))%")
+        if confirmed.count == targets.count, !confirmed.isEmpty {
+            showLevel(LevelHUD(.brightness, value))
+        } else {
+            feedback("exclamationmark.triangle", "Яркость не подтверждена", "Проверьте подключение дисплеев")
+        }
         readBrightness()
     }
 
@@ -396,13 +481,15 @@ final class ControlsModel {
     /// External OSD events update the slider. Echoes of Notch's own writes are
     /// consumed by the suppressor and stay silent.
     private func receive(osd: OsdNotification) {
-        guard betterDisplay.isAvailable else { return }
-        let isBrightness = osd.controlTarget.map { $0.lowercased().contains("brightness") }
-            ?? (osd.systemIconID == 1)
-        guard isBrightness else { return }
+        let externalHUD = self.externalHUD || hudSession.enabled
+        guard let hud = LevelHUD(osd: osd) else { return }
+        guard hud.kind == .brightness, !hud.locked else {
+            if externalHUD { showLevel(hud) }
+            return
+        }
         let displayID = osd.scopedDisplayID
         let suppressed = echoSuppressor.suppresses(displayID: displayID, target: osd.controlTarget)
-        if let value = fraction(of: osd) {
+        if let value = hud.level {
             if let displayID {
                 brightnessValues[displayID] = value
             } else if allDisplays {
@@ -412,13 +499,6 @@ final class ControlsModel {
             }
             applyBrightness([:])
         }
-        guard !suppressed else { return }
-        let symbol = osd.customSymbol ?? "sun.max.fill"
-        let detail = fraction(of: osd).map { "\(Int(($0 * 100).rounded()))%" } ?? (osd.text ?? "")
-        feedback(symbol, "Яркость", detail)
-    }
-
-    private func fraction(of osd: OsdNotification) -> Double? {
-        BetterDisplayPayload.fraction(value: osd.value, maxValue: osd.maxValue)
+        if externalHUD && !suppressed { showLevel(hud) }
     }
 }

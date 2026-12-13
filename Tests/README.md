@@ -12,6 +12,14 @@ Scripts/check-app
 
 The check script creates a temporary home for fixture data and exercises a real bundle using an unordered AppKit panel. It verifies native media messages, file import, pin recovery, original file survival and the idle/card/Hub lifecycle. It reports a short CPU sample and renders seven screens. A second process places a transparent, non-key test panel outside all display bounds. It sends in-process mouse events to the real SwiftUI controls, checking navigation, close, card handling and Pomodoro start/pause while refusing normal input. This is not a test of visible window ordering, interactive permissions or long-term power usage.
 
+## Playback and HUD checks
+
+Use the same temporary home as in `Scripts/check-app` and add `--player-example` after the render output path to render a sample IINA track, a compact playback card and a volume HUD. The offscreen interaction check also sends pause to an in-memory player and opens Now from the HUD.
+
+For standalone HUD checks, turn off competing key handlers. Verify volume, mute and built-in brightness independently, including repeats, Option-Shift fine steps, normal Option shortcuts, fixed outputs, revoked permission, disabled channels and quit. Compare the four styles, check Reduce Motion and confirm that preview clicks leave hardware levels unchanged. The offscreen check decodes local system-defined events without installing a global tap or writing a hardware level.
+
+With a real player, pin a source and change tracks. Check the compact card, pause/resume, unknown-duration streams and Reduce Motion. With BetterDisplay handling the keys, record initial OSD preferences, enable replacement, hold volume, mute and change brightness. Expect one updating indicator. Check restoration on disable and normal quit, including with dispatch already enabled.
+
 ## Optional read-only checks
 
 Run each only for integrations you configured. They query actual devices and applications. The Orca check contacts the paired environments returned by your local CLI. The Drafta check looks for the specified text and reads one matching note. Output contains counts and host names, not messages or note text.
