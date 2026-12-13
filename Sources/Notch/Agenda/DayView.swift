@@ -30,6 +30,7 @@ struct DayView: View {
                 DayFocusSection(model: model)
             }
         }
+        .onAppear { model.refreshConnections() }
         .frame(maxWidth: 456, alignment: .leading)
         .frame(maxHeight: 390, alignment: .top)
         .foregroundStyle(.white)
@@ -109,9 +110,9 @@ private struct DayPlanSection: View {
                 Text("Календарь не подключён")
                     .font(.callout)
                 Spacer(minLength: 6)
-                if model.calendarAccess == .denied
+                if model.calendarEnabled && (model.calendarAccess == .denied
                     || model.calendarAccess == .restricted
-                    || model.calendarAccess == .writeOnly {
+                    || model.calendarAccess == .writeOnly) {
                     Button("Настройки") { model.openPrivacySettings(.events) }
                         .controlSize(.mini)
                 } else {
@@ -269,9 +270,9 @@ private struct DayPlanSection: View {
             Spacer(minLength: 6)
 
             if model.needsReminderAccess {
-                if model.remindersAccess == .denied
+                if model.remindersEnabled && (model.remindersAccess == .denied
                     || model.remindersAccess == .restricted
-                    || model.remindersAccess == .writeOnly {
+                    || model.remindersAccess == .writeOnly) {
                     Button("Настройки") { model.openPrivacySettings(.reminders) }
                         .controlSize(.mini)
                 } else {

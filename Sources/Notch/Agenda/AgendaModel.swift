@@ -9,6 +9,11 @@ import Observation
 
     // MARK: Calendar and reminders state
 
+    private(set) var calendarEnabled: Bool
+    private(set) var remindersEnabled: Bool
+    var meetingAlerts: Bool { didSet { defaults.set(meetingAlerts, forKey: Keys.meetingAlerts) } }
+    var reminderAlerts: Bool { didSet { defaults.set(reminderAlerts, forKey: Keys.reminderAlerts) } }
+
     private(set) var calendarAccess: AgendaAccess
     private(set) var remindersAccess: AgendaAccess
     private(set) var calendars: [AgendaCalendar] = []
@@ -44,6 +49,10 @@ import Observation
     @ObservationIgnored private var changeObserver: (any NSObjectProtocol)?
 
     private enum Keys {
+        static let calendarEnabled = "agenda.calendarEnabled"
+        static let remindersEnabled = "agenda.remindersEnabled"
+        static let meetingAlerts = "agenda.meetingAlerts"
+        static let reminderAlerts = "agenda.reminderAlerts"
         static let calendarSelection = "agenda.calendarSelection"
         static let calendarSelectionReady = "agenda.calendarSelectionReady"
         static let listSelection = "agenda.reminderListSelection"
@@ -75,8 +84,17 @@ import Observation
         self.stopwatch = stored.stopwatch
         self.history = stored.history
         self.now = resolvedClock()
-        self.calendarAccess = resolvedService.access(.events)
-        self.remindersAccess = resolvedService.access(.reminders)
+        let eventsAccess = resolvedService.access(.events)
+        let tasksAccess = resolvedService.access(.reminders)
+        calendarAccess = eventsAccess
+        remindersAccess = tasksAccess
+        calendarEnabled = userDefaults.object(forKey: Keys.calendarEnabled) as? Bool
+            ?? (eventsAccess.isGranted || userDefaults.bool(forKey: Keys.calendarSelectionReady))
+        remindersEnabled = userDefaults.object(forKey: Keys.remindersEnabled) as? Bool
+            ?? (tasksAccess.isGranted || userDefaults.bool(forKey: Keys.listSelectionReady))
+        let legacyAlerts = userDefaults.bool(forKey: "dayAlerts")
+        meetingAlerts = userDefaults.object(forKey: Keys.meetingAlerts) as? Bool ?? legacyAlerts
+        reminderAlerts = userDefaults.object(forKey: Keys.reminderAlerts) as? Bool ?? legacyAlerts
         self.selectedCalendarIDs = Self.selection(defaults: userDefaults, key: Keys.calendarSelection)
         self.selectedReminderListIDs = Self.selection(defaults: userDefaults, key: Keys.listSelection)
     }
@@ -89,25 +107,9 @@ import Observation
         let date = clock()
         now = date
 
-        calendarAccess = service.access(.events)
-        remindersAccess = service.access(.reminders)
-        reloadCalendars()
-        reloadReminderLists()
+        refreshConnections()
         recover(at: date)
         observeStoreChanges()
-
-        if calendarAccess.isGranted || remindersAccess.isGranted {
-            refreshTask?.cancel()
-            refreshTask = Task { [weak self] in
-                guard let self else { return }
-                if self.calendarAccess.isGranted {
-                    await self.reloadEvents()
-                }
-                if self.remindersAccess.isGranted {
-                    await self.reloadReminders()
-                }
-            }
-        }
         updateTicking()
         persist()
     }
@@ -149,9 +151,9 @@ import Observation
         timer.remainingTime(at: displayTime)
     }
 
-    var needsCalendarAccess: Bool { !calendarAccess.isGranted }
+    var needsCalendarAccess: Bool { !calendarEnabled || !calendarAccess.isGranted }
 
-    var needsReminderAccess: Bool { !remindersAccess.isGranted }
+    var needsReminderAccess: Bool { !remindersEnabled || !remindersAccess.isGranted }
 
     /// Stable default target for quick creation: first visible calendar by title.
     var preferredCalendarID: String? {
@@ -171,9 +173,30 @@ import Observation
 
     // MARK: Permissions
 
+    func disconnect(_ kind: AgendaSourceKind) {
+        switch kind {
+        case .events:
+            calendarEnabled = false
+            defaults.set(false, forKey: Keys.calendarEnabled)
+            calendars = []
+            events = []
+        case .reminders:
+            remindersEnabled = false
+            defaults.set(false, forKey: Keys.remindersEnabled)
+            reminderLists = []
+            reminders = []
+        }
+        statusMessage = nil
+    }
+
     func connectCalendars() async {
-        calendarAccess = await service.requestAccess(.events)
-        guard calendarAccess.isGranted else {
+        calendarEnabled = true
+        defaults.set(true, forKey: Keys.calendarEnabled)
+        calendarAccess = service.access(.events)
+        if calendarAccess == .notDetermined { calendarAccess = await service.requestAccess(.events) }
+        guard calendarEnabled else { return }
+        guard !needsCalendarAccess else {
+            reloadCalendars()
             statusMessage = AgendaError.accessDenied(.events).localizedDescription
             feedback("lock.fill", "Нет доступа к календарю", statusMessage ?? "")
             return
@@ -181,12 +204,18 @@ import Observation
         statusMessage = nil
         reloadCalendars()
         await reloadEvents()
+        guard !needsCalendarAccess else { return }
         feedback("calendar.badge.checkmark", "Календарь подключён", "События загружены.")
     }
 
     func connectReminders() async {
-        remindersAccess = await service.requestAccess(.reminders)
-        guard remindersAccess.isGranted else {
+        remindersEnabled = true
+        defaults.set(true, forKey: Keys.remindersEnabled)
+        remindersAccess = service.access(.reminders)
+        if remindersAccess == .notDetermined { remindersAccess = await service.requestAccess(.reminders) }
+        guard remindersEnabled else { return }
+        guard !needsReminderAccess else {
+            reloadReminderLists()
             statusMessage = AgendaError.accessDenied(.reminders).localizedDescription
             feedback("lock.fill", "Нет доступа к напоминаниям", statusMessage ?? "")
             return
@@ -194,6 +223,7 @@ import Observation
         statusMessage = nil
         reloadReminderLists()
         await reloadReminders()
+        guard !needsReminderAccess else { return }
         feedback("checklist", "Напоминания подключены", "Список загружен.")
     }
 
@@ -208,36 +238,46 @@ import Observation
     // MARK: Calendar selection
 
     func reloadCalendars() {
-        guard calendarAccess.isGranted else {
+        guard !needsCalendarAccess else {
             calendars = []
+            events = []
             return
         }
         calendars = service.calendars(.events)
         let ids = Set(calendars.map(\.id))
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else {
+            selectedCalendarIDs = []
+            events = []
+            return
+        }
         if defaults.bool(forKey: Keys.calendarSelectionReady) {
-            selectedCalendarIDs.formIntersection(ids)
+            selectedCalendarIDs = Self.selection(defaults: defaults, key: Keys.calendarSelection).intersection(ids)
         } else {
             selectedCalendarIDs = ids
             defaults.set(true, forKey: Keys.calendarSelectionReady)
-            persistSelection()
+            defaults.set(Array(ids), forKey: Keys.calendarSelection)
         }
     }
 
     func reloadReminderLists() {
-        guard remindersAccess.isGranted else {
+        guard !needsReminderAccess else {
             reminderLists = []
+            reminders = []
             return
         }
         reminderLists = service.calendars(.reminders)
         let ids = Set(reminderLists.map(\.id))
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else {
+            selectedReminderListIDs = []
+            reminders = []
+            return
+        }
         if defaults.bool(forKey: Keys.listSelectionReady) {
-            selectedReminderListIDs.formIntersection(ids)
+            selectedReminderListIDs = Self.selection(defaults: defaults, key: Keys.listSelection).intersection(ids)
         } else {
             selectedReminderListIDs = ids
             defaults.set(true, forKey: Keys.listSelectionReady)
-            persistSelection()
+            defaults.set(Array(ids), forKey: Keys.listSelection)
         }
     }
 
@@ -247,7 +287,7 @@ import Observation
         } else {
             selectedCalendarIDs.insert(id)
         }
-        persistSelection()
+        saveSelection(selectedCalendarIDs, available: calendars, key: Keys.calendarSelection)
         Task { [weak self] in await self?.reloadEvents() }
     }
 
@@ -257,14 +297,14 @@ import Observation
         } else {
             selectedReminderListIDs.insert(id)
         }
-        persistSelection()
+        saveSelection(selectedReminderListIDs, available: reminderLists, key: Keys.listSelection)
         Task { [weak self] in await self?.reloadReminders() }
     }
 
     // MARK: Loading
 
     func reloadEvents() async {
-        guard calendarAccess.isGranted else {
+        guard !needsCalendarAccess else {
             events = []
             return
         }
@@ -280,12 +320,12 @@ import Observation
         loadingCount += 1
         defer { loadingCount -= 1 }
         let loaded = await service.loadEvents(calendarIDs: ids, from: start, to: end)
-        guard !Task.isCancelled, ids == selectedCalendarIDs else { return }
+        guard !Task.isCancelled, !needsCalendarAccess, ids == selectedCalendarIDs else { return }
         events = loaded.sorted { $0.start < $1.start }
     }
 
     func reloadReminders() async {
-        guard remindersAccess.isGranted else {
+        guard !needsReminderAccess else {
             reminders = []
             return
         }
@@ -297,7 +337,7 @@ import Observation
         loadingCount += 1
         defer { loadingCount -= 1 }
         let loaded = await service.loadReminders(listIDs: ids)
-        guard !Task.isCancelled, ids == selectedReminderListIDs else { return }
+        guard !Task.isCancelled, !needsReminderAccess, ids == selectedReminderListIDs else { return }
         reminders = loaded
     }
 
@@ -328,7 +368,7 @@ import Observation
             feedback("exclamationmark.triangle", "Нужно название", AgendaError.invalidTitle.localizedDescription)
             return
         }
-        guard calendarAccess.isGranted else {
+        guard !needsCalendarAccess else {
             feedback("lock.fill", "Календарь не подключён", "Подключите календарь, чтобы создавать события.")
             return
         }
@@ -352,6 +392,7 @@ import Observation
     // MARK: Reminders
 
     func complete(_ reminder: AgendaReminder) async {
+        guard !needsReminderAccess else { return }
         do {
             try await service.completeReminder(id: reminder.id)
             feedback("checkmark.circle.fill", "Напоминание выполнено", reminder.title)
@@ -362,6 +403,7 @@ import Observation
     }
 
     func postpone(_ reminder: AgendaReminder, by postponement: AgendaPostponement) async {
+        guard !needsReminderAccess else { return }
         let base = reminder.due ?? clock()
         let target = postponement.date(from: base)
         do {
@@ -383,7 +425,7 @@ import Observation
             feedback("exclamationmark.triangle", "Нужно название", AgendaError.invalidTitle.localizedDescription)
             return
         }
-        guard remindersAccess.isGranted else {
+        guard !needsReminderAccess else {
             feedback("lock.fill", "Напоминания не подключены", "Подключите напоминания, чтобы их создавать.")
             return
         }
@@ -694,13 +736,19 @@ import Observation
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.handleStoreChange()
+                self?.refreshConnections()
             }
         }
     }
 
-    private func handleStoreChange() {
+    func refreshConnections() {
         guard started else { return }
+        calendarAccess = service.access(.events)
+        remindersAccess = service.access(.reminders)
+        if !needsCalendarAccess && statusMessage == AgendaError.accessDenied(.events).localizedDescription
+            || !needsReminderAccess && statusMessage == AgendaError.accessDenied(.reminders).localizedDescription {
+            statusMessage = nil
+        }
         reloadCalendars()
         reloadReminderLists()
         refreshTask?.cancel()
@@ -743,9 +791,10 @@ import Observation
         }
     }
 
-    private func persistSelection() {
-        defaults.set(Array(selectedCalendarIDs), forKey: Keys.calendarSelection)
-        defaults.set(Array(selectedReminderListIDs), forKey: Keys.listSelection)
+    private func saveSelection(_ selected: Set<String>, available: [AgendaCalendar], key: String) {
+        // A temporarily unavailable account must survive edits to the visible sources.
+        let missing = Self.selection(defaults: defaults, key: key).subtracting(available.map(\.id))
+        defaults.set(Array(selected.union(missing)), forKey: key)
     }
 
     private static func selection(defaults: UserDefaults, key: String) -> Set<String> {

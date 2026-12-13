@@ -91,12 +91,22 @@ struct TopEdge {
         surface.dismiss = { [weak self] in self?.close() }
     }
 
-    func install() {
+    private func setMenuBarIcon(_ visible: Bool) {
+        guard visible else {
+            if let item { NSStatusBar.system.removeStatusItem(item) }
+            item = nil
+            return
+        }
+        guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Notch")
         item.button?.target = self
         item.button?.action = #selector(toggle)
         self.item = item
+    }
+
+    func install() {
+        hub.menuBar.bind { [weak self] in self?.setMenuBarIcon($0) }
         keyboard = Keyboard { [weak self] in self?.toggle() }
         hub.shortcutAvailable = keyboard?.register() == true
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -187,6 +197,8 @@ struct TopEdge {
     }
 
     func stop() {
+        hub.menuBar.bind(nil)
+        setMenuBarIcon(false)
         keyboard?.stop()
         for monitor in [outside, local, dragObserver].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
         outside = nil

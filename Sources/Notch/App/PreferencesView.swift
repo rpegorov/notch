@@ -7,10 +7,17 @@ struct PreferencesView: View {
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var failure = ""
     var body: some View {
+        @Bindable var menuBar = hub.menuBar
         @Bindable var surface = hub.surface
         VStack(alignment: .leading, spacing: 12) {
             Text(hub.shortcutAvailable ? "Открыть панель   ⌥ ⌘ N" : "Горячая клавиша занята").font(.headline)
+            Toggle("Показывать значок в строке меню", isOn: $menuBar.visible)
+            if !menuBar.visible {
+                Text("Чтобы вернуть значок, нажмите на вырез или центр верхнего края экрана и откройте настройки.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HUDSettings()
+            AgendaConnections(model: hub.agenda)
             Toggle("Открывать при наведении", isOn: $hover)
             Toggle("Приглушить второстепенные события", isOn: $surface.quiet)
             Toggle("Скрыть новые события и очистить историю", isOn: $surface.privateMode)

@@ -24,7 +24,7 @@ open dist/Notch.app
 
 The check script uses Python 3.9 or later. Run `Scripts/package-dmg` for a local disk image. SwiftPM supports `swift test -j 2` and standalone development. Use the Xcode build for the app's permission descriptions, Safari extension and update framework.
 
-Click the display cutout or the menu bar icon, or press **Option-Command-N**. Press Escape to dismiss. Drag an item toward the middle of the top edge to show the shelf. Hover-to-open is off by default.
+Click the display cutout or the menu bar icon, or press **Option-Command-N**. Press Escape to dismiss. Hide or restore the menu bar icon in Settings. The cutout and shortcut remain available. Calendar and reminder connections and alerts are saved independently, along with the selected calendars and lists. Drag an item toward the middle of the top edge to show the shelf. Hover-to-open is off by default.
 
 ## Features
 

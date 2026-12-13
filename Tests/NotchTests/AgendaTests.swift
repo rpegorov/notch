@@ -603,3 +603,87 @@ struct AgendaCalendarWiringTests {
         model.stop()
     }
 }
+
+@Suite("Connection preferences")
+@MainActor struct ConnectionPreferenceTests {
+    @Test func iconCanBeHiddenAndRestoredAcrossLaunches() {
+        let defaults = agendaDefaults()
+        var applied: [Bool] = []
+        let icon = MenuBarPreference(defaults: defaults)
+        icon.bind { applied.append($0) }
+        icon.visible = false
+        icon.visible = false
+        icon.bind(nil)
+        let restarted = MenuBarPreference(defaults: defaults)
+        restarted.bind { applied.append($0) }
+        restarted.visible = true
+        #expect(applied == [true, false, false, true])
+        #expect(MenuBarPreference(defaults: defaults).visible)
+    }
+
+    @Test func independentSourcesAndAlertsSurviveRestart() async {
+        let defaults = agendaDefaults()
+        defaults.set(true, forKey: "dayAlerts")
+        let clock = AgendaTestClock(now: agendaDate())
+        let service = AgendaTestService()
+        service.calendarsValue = [.init(id: "a", title: "A", color: nil, kind: .events)]
+        service.reminderListsValue = [.init(id: "r", title: "R", color: nil, kind: .reminders)]
+        let first = makeAgendaModel(clock: clock, defaults: defaults, service: service)
+        first.start()
+        #expect(first.meetingAlerts && first.reminderAlerts)
+        first.meetingAlerts = false
+        first.toggleReminderList("r")
+        first.disconnect(.events)
+        first.stop()
+        let next = makeAgendaModel(clock: clock, defaults: defaults, service: service)
+        next.start()
+        #expect(next.needsCalendarAccess && !next.needsReminderAccess)
+        #expect(next.calendars.isEmpty && next.selectedReminderListIDs.isEmpty)
+        #expect(!next.meetingAlerts && next.reminderAlerts)
+        await next.connectCalendars()
+        #expect(next.selectedCalendarIDs == ["a"])
+        next.disconnect(.reminders)
+        next.stop()
+        let final = makeAgendaModel(clock: clock, defaults: defaults, service: service)
+        final.start()
+        #expect(!final.needsCalendarAccess && final.needsReminderAccess)
+        await final.connectReminders()
+        #expect(final.selectedReminderListIDs.isEmpty)
+        #expect(service.accessRequests.isEmpty)
+        final.stop()
+    }
+
+    @Test func temporaryLossAndPermissionChangesPreserveSelections() async {
+        let defaults = agendaDefaults()
+        let clock = AgendaTestClock(now: agendaDate())
+        let service = AgendaTestService()
+        let calendars = ["a", "b"].map { AgendaCalendar(id: $0, title: $0, color: nil, kind: .events) }
+        let lists = ["c", "d"].map { AgendaCalendar(id: $0, title: $0, color: nil, kind: .reminders) }
+        service.calendarsValue = calendars
+        service.reminderListsValue = lists
+        let first = makeAgendaModel(clock: clock, defaults: defaults, service: service)
+        first.start()
+        service.calendarsValue.removeLast()
+        service.reminderListsValue.removeLast()
+        first.refreshConnections()
+        first.toggleCalendar("a")
+        first.toggleReminderList("c")
+        first.stop()
+        service.accessState = .denied
+        let next = makeAgendaModel(clock: clock, defaults: defaults, service: service)
+        next.start()
+        #expect(next.calendarEnabled && next.remindersEnabled)
+        #expect(next.needsCalendarAccess && next.needsReminderAccess)
+        service.calendarsValue = calendars
+        service.reminderListsValue = lists
+        service.accessState = .granted
+        next.refreshConnections()
+        #expect(next.selectedCalendarIDs == ["b"])
+        #expect(next.selectedReminderListIDs == ["d"])
+        service.accessState = .denied
+        next.refreshConnections()
+        #expect(next.calendars.isEmpty && next.reminderLists.isEmpty)
+        #expect(service.accessRequests.isEmpty)
+        next.stop()
+    }
+}

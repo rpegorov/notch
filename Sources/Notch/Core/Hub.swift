@@ -15,6 +15,7 @@ import Observation
     @ObservationIgnored lazy var upcoming = Upcoming(agenda: agenda, surface: surface)
     let updates = Updates()
     let surface = Surface()
+    let menuBar = MenuBarPreference()
     var shortcutAvailable = false
     var isOpen = false
 

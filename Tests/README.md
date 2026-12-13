@@ -51,3 +51,7 @@ The following tests are excluded from regular test runs. Each one uses the actua
 - With disposable test chats on two hosts, send one message to each, inspect the original conversation and verify no cross-delivery. Disconnect the remote host, then test a rejected, already-resolved and expired permission.
 - On test accounts, create an event, postpone a reminder and append a Drafta note. Test Apple Notes, Mail and missing permissions. Inspect the original applications for a single resulting change.
 - On a clean machine, install the signed release candidate, confirm Gatekeeper and Safari extension validation, and test an update from a previous signed build.
+
+## Connection preferences
+
+With a disposable home, hide the menu bar icon and reopen the panel from the cutout. Restore the icon and check for duplicates. Repeat across a relaunch. Verify that Option-Command-N still opens the panel when available. Disconnect one Day source, relaunch and reconnect. The other source, selected calendars and lists, alert choices and event delivery rules should remain unchanged. Revoking system access must prevent loading without clearing the saved selection or prompting on launch.

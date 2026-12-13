@@ -8,11 +8,9 @@ struct IntegrationSettings: View {
     @AppStorage("sshAlias") private var alias = ""
     @AppStorage("externalMedia") private var external = false
     @AppStorage("showVolumes") private var volumes = false
-    @AppStorage("dayAlerts") private var dayAlerts = false
     @AppStorage("mirror") private var mirror = false
     var body: some View {
         Group {
-            Toggle("За 5 минут до встречи и в срок напоминания", isOn: $dayAlerts)
             Toggle("Показывать подключение дисков", isOn: $volumes)
             Toggle("Spotify и Apple Music", isOn: Binding(get: { hub.media.isOptedIn }, set: {
                 if $0 { hub.media.enableAppleEvents() } else { hub.media.disableAppleEvents() }

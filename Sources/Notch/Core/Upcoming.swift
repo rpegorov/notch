@@ -2,6 +2,7 @@ import AppKit
 import Observation
 
 struct UpcomingItem: Equatable {
+    let kind: AgendaSourceKind
     let key: String
     let due: Date
     let latest: Date
@@ -11,7 +12,7 @@ struct UpcomingItem: Equatable {
         let meetings = events.compactMap { event -> Self? in
             guard !event.isAllDay, event.start > now else { return nil }
             let key = "event-\(event.id)-\(event.start.timeIntervalSince1970)"
-            return Self(key: key, due: event.start.addingTimeInterval(-300), latest: event.start,
+            return Self(kind: .events, key: key, due: event.start.addingTimeInterval(-300), latest: event.start,
                         card: Activity(symbol: "calendar", title: event.title,
                                        detail: event.start.formatted(date: .omitted, time: .shortened) + " · " + event.calendarTitle,
                                        section: .day, priority: 2, source: key))
@@ -19,7 +20,7 @@ struct UpcomingItem: Equatable {
         let tasks = reminders.compactMap { reminder -> Self? in
             guard let due = reminder.due, due.addingTimeInterval(60) > now else { return nil }
             let key = "task-\(reminder.id)-\(due.timeIntervalSince1970)"
-            return Self(key: key, due: due, latest: due.addingTimeInterval(60),
+            return Self(kind: .reminders, key: key, due: due, latest: due.addingTimeInterval(60),
                         card: Activity(symbol: "checklist", title: reminder.title, detail: reminder.listTitle,
                                        section: .day, priority: 2, source: key))
         }
@@ -50,10 +51,7 @@ struct UpcomingItem: Equatable {
 
     @objc private func reload() {
         agenda.advance(to: Date())
-        Task { [weak self] in
-            await self?.agenda.reloadEvents()
-            await self?.agenda.reloadReminders()
-        }
+        agenda.refreshConnections()
     }
 
     private func observe() {
@@ -73,7 +71,11 @@ struct UpcomingItem: Equatable {
                 seen = seen.filter { $0.value > now }
                 guard item.due <= now, now < item.latest, seen[item.key] == nil else { continue }
                 seen[item.key] = item.latest
-                if UserDefaults.standard.bool(forKey: "dayAlerts") { surface.receive(item.card) }
+                let enabled = switch item.kind {
+                case .events: agenda.meetingAlerts && !agenda.needsCalendarAccess
+                case .reminders: agenda.reminderAlerts && !agenda.needsReminderAccess
+                }
+                if enabled { surface.receive(item.card) }
             }
         }
     }
