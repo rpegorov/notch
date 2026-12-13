@@ -22,7 +22,7 @@ setInterval(() => {
     const cmd = JSON.parse(raw);
     if (!(cmd.expires > Date.now() / 1000)) return;
     if (cmd.type === "play" || cmd.type === "pause") mpv.set("pause", cmd.type === "pause");
-    if (cmd.type === "seek" && Number.isFinite(cmd.seconds)) mpv.command("seek",[String(cmd.seconds),"absolute"]);
+    if (cmd.type === "seek" && Number.isFinite(cmd.seconds)) mpv.command("seek",[String(cmd.seconds),"absolute+exact"]);
     if (cmd.type === "next") mpv.command("playlist-next", []);
     if (cmd.type === "previous") mpv.command("playlist-prev", []);
   } catch (error) { iina.console.error(String(error)); }

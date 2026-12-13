@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+Scripts/package-iina
+fw="${IINA_APP:-/Applications/IINA.app}/Contents/Frameworks"
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/notch-mpv-XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+unzip -pq dist/Notch.iinaplgz main.js > "$scratch/main.js"
+python3 -c 'import sys,wave
+with wave.open(sys.argv[1],"wb") as file:
+ file.setparams((1,2,48000,0,"NONE","not compressed"))
+ file.writeframes(bytes(2*48000*90))' "$scratch/test.wav"
+swiftc -swift-version 6 -j 2 -import-objc-header Tests/Bridge/Player.h \
+    Tests/Bridge/Player.swift Sources/Notch/Core/Playback.swift Sources/Notch/Bridge/*.swift \
+    -Xlinker -rpath -Xlinker "$fw" -Xlinker "$fw/libmpv.2.dylib" -o "$scratch/Player"
+python3 -c 'import sys
+with open(sys.argv[1],"wb") as file:
+ file.write(b"YUV4MPEG2 W16 H16 F25:1 Ip A1:1 C420jpeg\n")
+ for frame in range(25*45):
+  file.write(b"FRAME\n"+bytes([16+frame%200])*256+bytes([128])*128)' "$scratch/test.y4m"
+for source in test.y4m test.wav; do
+    echo "Playing $source"
+    mkdir "$scratch/$source-check"
+    cp "$scratch/main.js" "$scratch/$source" "$scratch/$source-check/"
+    "$scratch/Player" "$scratch/$source-check" "$source"
+done

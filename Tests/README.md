@@ -10,7 +10,7 @@ Scripts/build-app
 Scripts/check-app
 ```
 
-The check script creates a temporary home for fixture data and exercises a real bundle using an unordered AppKit panel. It verifies native media messages, file import, pin recovery, original file survival and the idle/card/Hub lifecycle. It reports a short CPU sample and renders seven screens. This is not a test of visible window ordering, interactive permissions or long-term power usage.
+The check script creates a temporary home for fixture data and exercises a real bundle using an unordered AppKit panel. It verifies native media messages, file import, pin recovery, original file survival and the idle/card/Hub lifecycle. It reports a short CPU sample and renders seven screens. A second process places a transparent, non-key test panel outside all display bounds. It sends in-process mouse events to the real SwiftUI controls, checking navigation, close, card handling and Pomodoro start/pause while refusing normal input. This is not a test of visible window ordering, interactive permissions or long-term power usage.
 
 ## Optional read-only checks
 
@@ -30,6 +30,7 @@ The access report checks already-running automation targets without prompting. L
 The following tests are excluded from regular test runs. Each one uses the actual integration and must be enabled explicitly.
 
 - **Browser.** With Playwright 1.66 and its Chromium browser installed, run `node Tests/Bridge/browser.cjs` after building the app. The script loads the unpacked extension into a disposable, muted, headless profile. It intercepts the YouTube page URL locally, supplies a generated media stream and uses the Swift bridge to pause, seek and resume. It does not test the live YouTube user interface.
+- **IINA.** Run `Scripts/check-iina` with IINA installed. This packs the plugin, executes its unmodified script in JavaScriptCore with test host bindings, and exercises the installed libmpv with a temporary 48 kHz silent WAV file, a YUV video and null audio/video output. Verify the installed plugin inside IINA separately.
 - **Agent helper.** After installing the helper, use `NOTCH_RUN_HOOK_CHECK=YES swift test -j 2 --filter LiveHookTests`. Add `NOTCH_HOOK_HOST` with a trusted SSH alias for the remote check. The test creates a synthetic question, replies only to its random session and verifies replay rejection.
 - **Orca chat.** Use only a new disposable chat with an agent instructed to return `NOTCH_READY`, then echo the next message verbatim prefixed with `RECEIVED_`. Set `NOTCH_RUN_CHAT_CHECK=YES`, `NOTCH_CHAT_HOST` (local or a paired environment UUID), `NOTCH_CHAT_SESSION` (the new chat UUID), `NOTCH_CHAT_NONCE` (a fresh UUID) and `NOTCH_CHAT_READY` (the exact initial marker or previous verified echo). Run `swift test -j 2 --filter LiveChatTests`. This sends a real message and may use provider credit. Inspect the destination before any retry.
 

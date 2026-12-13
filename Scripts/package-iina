@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+packer="${IINA_APP:-/Applications/IINA.app}/Contents/MacOS/iina-plugin"
+if [[ ! -x "$packer" ]]; then
+    echo "Set IINA_APP to a copy of IINA with the plugin utility." >&2
+    exit 1
+fi
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/notch-plugin-XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p dist
+cp -R Integrations/IINA.iinaplugin "$scratch/Notch.iinaplugin"
+(cd "$scratch" && "$packer" pack Notch.iinaplugin)
+archive=("$scratch"/*.iinaplgz)
+unzip -tq "${archive[0]}"
+for part in Info.json main.js; do
+    unzip -p "${archive[0]}" "$part" | cmp - "Integrations/IINA.iinaplugin/$part"
+done
+cp "${archive[0]}" dist/Notch.iinaplgz

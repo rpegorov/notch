@@ -32,6 +32,13 @@ enum NativeMedia {
     func restart() {
         stop()
         guard UserDefaults.standard.bool(forKey: "externalMedia") else { return }
+        do {
+            try FileManager.default.createDirectory(at: MediaWire.folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+        } catch {
+            feedback("exclamationmark.triangle", "Медиаплееры недоступны", error.localizedDescription)
+            return
+        }
         connect(folders: [MediaWire.folder, MediaWire.safariFolder].compactMap { $0 })
     }
 

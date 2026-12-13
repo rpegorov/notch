@@ -15,7 +15,7 @@ Allow Automation for running Music or Spotify when enabling native playback. A p
 
 ## IINA
 
-Create `~/Library/Application Support/Notch/Media` with mode 700, install the contents of `IINA.iinaplugin` as an IINA plugin and enable it. IINA requires the file-system permission to exchange playback state. The extension and plugin share titles, artist, source host, playback position and a random player ID locally. A player receives commands addressed to its ID. Disable the extension/plugin to stop publishing metadata. The running bridge removes stale records after eight seconds. When disabled or quit, metadata may remain in that directory until the bridge runs again.
+Enable the external player integration in Notch to create its private media directory. Run `Scripts/package-iina` to build `dist/Notch.iinaplgz` using the plugin tool shipped with IINA. Open this archive with IINA and enable the plugin. IINA requires the file-system permission to exchange playback state. The extension and plugin share titles, artist, source host, playback position and a random player ID locally. A player receives commands addressed to its ID. Disable the extension/plugin to stop publishing metadata. The running bridge removes stale records after eight seconds. When disabled or quit, metadata may remain in that directory until the bridge runs again.
 
 ## Orca
 
