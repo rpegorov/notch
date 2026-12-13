@@ -1,0 +1,151 @@
+import SwiftUI
+
+@MainActor @Observable final class Agents {
+    var hosts: [AgentHost] = []
+    var sessions: [String: [Destination]] = [:]
+    var warnings: [String: String] = [:]
+    var failure: String?
+    var status: [String: String] = [:]
+    var sending: Set<String> = []
+    var drafts: [String: String] = [:]
+    var enabled = Set(UserDefaults.standard.stringArray(forKey: "hosts") ?? [])
+    var feedback: Feedback = { _,_,_ in }
+    private let orca = Orca()
+    private var task: Task<Void, Never>?
+    private var refreshing = false
+    private var refreshAgain = false
+
+    func set(_ host: AgentHost, enabled value: Bool) {
+        if value { enabled.insert(host.id) }
+        else { enabled.remove(host.id); sessions[host.id] = nil; warnings[host.id] = nil }
+        UserDefaults.standard.set(Array(enabled), forKey: "hosts")
+        start()
+    }
+
+    func start() {
+        task?.cancel()
+        guard !enabled.isEmpty else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    func stop() { task?.cancel() }
+
+    func refresh() async {
+        guard !refreshing else { refreshAgain = true; return }
+        refreshing = true
+        repeat {
+            refreshAgain = false
+            await snapshot()
+        } while refreshAgain
+        refreshing = false
+    }
+
+    private func snapshot() async {
+        do {
+            hosts = try await orca.hosts()
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+            hosts = [.local]
+        }
+        await withTaskGroup(of: (AgentHost, Orca.ChatList?).self) { group in
+            for host in hosts where enabled.contains(host.id) {
+                group.addTask { [orca] in (host, try? await orca.list(host)) }
+            }
+            for await (host, snapshot) in group where enabled.contains(host.id) {
+                guard let snapshot else {
+                    warnings[host.id] = "Нет связи с хостом"
+                    sessions[host.id] = nil
+                    continue
+                }
+                warnings[host.id] = snapshot.truncated ? "Orca вернула часть списка" : nil
+                let old = sessions[host.id]
+                let items = snapshot.agents.map { Destination(host: host, chat: $0) }.sorted {
+                    if $0.chat.needsInput != $1.chat.needsInput { return $0.chat.needsInput }
+                    return $0.chat.updatedAt > $1.chat.updatedAt
+                }
+                sessions[host.id] = items
+                if let old {
+                    for item in items where item.chat.needsInput && !old.contains(where: { $0.id == item.id && $0.chat.needsInput }) {
+                        feedback("terminal", item.chat.label, host.name + " · требуется ответ")
+                    }
+                }
+            }
+        }
+    }
+
+    func submit(_ item: Destination) async {
+        guard enabled.contains(item.host.id), let body = drafts[item.id],
+              sending.insert(item.id).inserted else { return }
+        defer { sending.remove(item.id) }
+        do {
+            let request = try await orca.send(body, to: item)
+            drafts[item.id] = nil
+            status[item.id] = "Принято в Orca"
+            status[item.id] = await orca.receipt(request, host: item.host)
+        } catch { status[item.id] = error.localizedDescription }
+        await refresh()
+    }
+}
+
+struct AgentsView: View {
+    @Environment(Hub.self) private var hub
+    @State private var selected: String?
+    var body: some View {
+        let agents = hub.agents
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Сеансы Orca").font(.headline)
+                Spacer()
+                Button("Обновить", systemImage: "arrow.clockwise") { Task { await agents.refresh() } }
+            }
+            if let failure = agents.failure { Text(failure).foregroundStyle(.orange) }
+            HookRequestsView()
+            ForEach(agents.hosts) { host in
+                Toggle(host.name, isOn: Binding(get: { agents.enabled.contains(host.id) },
+                    set: { agents.set(host, enabled: $0) })).toggleStyle(.switch).controlSize(.small)
+                if let warning = agents.warnings[host.id] { Text(warning).foregroundStyle(.orange) }
+                ForEach(agents.sessions[host.id] ?? []) { item in
+                    let chat = item.chat
+                    Button { selected = selected == item.id ? nil : item.id } label: {
+                        HStack {
+                            Circle().fill(chat.needsInput ? Color.orange : chat.state == "working" ? .mint : .gray)
+                                .frame(width: 7, height: 7)
+                            Text(chat.agent ?? "Orca").fontWeight(.semibold)
+                            Text(chat.label).lineLimit(1)
+                            Spacer()
+                            Text(chat.state).foregroundStyle(.secondary)
+                            Image(systemName: selected == item.id ? "chevron.up" : "chevron.down")
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    if selected == item.id {
+                        Text(chat.title ?? "").font(.headline)
+                        Text(chat.lastAssistantMessage ?? "Нет сообщения").textSelection(.enabled)
+                        if let message = chat.lastAssistantMessage, !message.isEmpty {
+                            Button("Добавить в черновик", systemImage: "square.and.pencil") { hub.captureText(message) }
+                        }
+                        if chat.kind == "chat" {
+                            TextField("Сообщение в чат", text: Binding(get: { agents.drafts[item.id] ?? "" },
+                                set: { agents.drafts[item.id] = $0 }), axis: .vertical).lineLimit(1...5)
+                            HStack {
+                                Text(agents.status[item.id] ?? "Сообщение не выдаёт системное разрешение")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Отправить") { Task { await agents.submit(item) } }
+                                    .disabled((agents.drafts[item.id] ?? "").isEmpty || agents.sending.contains(item.id))
+                            }
+                        } else {
+                            Button("Открыть Orca") { NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Orca.app")) }
+                        }
+                    }
+                }
+                Divider()
+            }
+        }.task { await agents.refresh() }
+    }
+}

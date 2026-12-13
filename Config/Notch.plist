@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+<key>NotchMediaGroup</key><string>$(NOTCH_MEDIA_GROUP)</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>NSAppleEventsUsageDescription</key><string>Control selected media players and access Notes or Mail when you request it.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Show your schedule and create events from the Day tab.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Show and edit reminders from the Day tab.</string>
+<key>SUFeedURL</key><string>$(NOTCH_FEED_URL)</string>
+<key>SUPublicEDKey</key><string>$(NOTCH_UPDATE_KEY)</string>
+</dict></plist>

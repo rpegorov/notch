@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${SIGN_ID:?Developer ID Application identity required}"
+: "${TEAM_ID:?Apple team required}"
+: "${NOTARY_PROFILE:?Keychain profile required}"
+: "${NOTCH_FEED_URL:?HTTPS appcast URL required}"
+: "${NOTCH_UPDATE_KEY:?Sparkle EdDSA public key required}"
+[[ "$SIGN_ID" == "Developer ID Application:"* && "$NOTCH_FEED_URL" == https://* ]]
+security find-identity -p codesigning -v | grep -Fq "$SIGN_ID"
+xcodegen generate
+xcodebuild -project Notch.xcodeproj -scheme Notch -configuration Release -derivedDataPath "$PWD/build" -jobs 2 \
+    DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGN_STYLE=Manual \
+    NOTCH_UPDATE_KEY="$NOTCH_UPDATE_KEY" NOTCH_FEED_URL="$NOTCH_FEED_URL" OTHER_CODE_SIGN_FLAGS="--timestamp" build
+app=build/Build/Products/Release/Notch.app
+codesign --verify --deep --strict "$app"
+mkdir -p dist
+ditto -c -k --keepParent "$app" dist/Notch.zip
+notarize() {
+    xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
+}
+notarize dist/Notch.zip
+xcrun stapler staple "$app"
+spctl --assess --type execute "$app"
+hdiutil create -ov -format UDZO -volname Notch -srcfolder "$app" dist/Notch.dmg
+codesign --force --timestamp -s "$SIGN_ID" dist/Notch.dmg
+notarize dist/Notch.dmg
+xcrun stapler staple dist/Notch.dmg
+xcrun stapler validate dist/Notch.dmg

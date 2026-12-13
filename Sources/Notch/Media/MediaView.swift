@@ -1,0 +1,322 @@
+import AppKit
+import SwiftUI
+
+struct MediaView: View {
+    @Environment(Hub.self) private var hub
+    @State private var draftSeek: Double?
+
+    var body: some View {
+        let model = hub.media
+        let external = hub.external.players
+        let players = model.players(externalPlayers: external)
+        let active = model.resolveActive(externalPlayers: external)
+
+        VStack(alignment: .leading, spacing: 10) {
+            if !model.isOptedIn && players.isEmpty {
+                MediaOptInRow { model.enableAppleEvents() }
+            }
+
+            if !players.isEmpty {
+                MediaSourceStrip(
+                    players: players,
+                    activeID: active?.id,
+                    pinnedID: model.pinnedPlayerID
+                ) { player in
+                    model.togglePin(player)
+                }
+            }
+
+            if let active {
+                MediaNowPlaying(
+                    player: active,
+                    artwork: model.artwork(for: active),
+                    draftSeek: $draftSeek
+                ) { control in
+                    send(control, to: active)
+                }
+            } else if model.isOptedIn {
+                MediaEmptyState(hasPlayers: !players.isEmpty)
+            }
+
+            if let hint = model.automationHint {
+                MediaAutomationNotice(
+                    hint: hint,
+                    openSettings: { model.openAutomationSettings() },
+                    retry: { model.retryAutomation() }
+                )
+            } else if let status = model.statusMessage {
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: active?.id) { draftSeek = nil }
+    }
+
+    private func send(_ control: MediaControl, to player: UnifiedPlayer) {
+        let model = hub.media
+        let dispatch = hub.external.send
+        Task { await model.perform(control, on: player, dispatch: dispatch) }
+    }
+}
+
+private struct MediaOptInRow: View {
+    let enable: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "lock.shield")
+                .font(.title3)
+                .foregroundStyle(.mint)
+                .frame(width: 28)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Управление Spotify и Apple Music")
+                    .font(.callout.weight(.semibold))
+                Text("Запустите плеер и разрешите управление в macOS.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            Button("Подключить", action: enable)
+                .buttonStyle(.borderedProminent)
+                .tint(.mint)
+                .controlSize(.small)
+        }
+    }
+}
+
+private struct MediaSourceStrip: View {
+    let players: [UnifiedPlayer]
+    let activeID: String?
+    let pinnedID: String?
+    let togglePin: (UnifiedPlayer) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(players) { player in
+                    Button {
+                        togglePin(player)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: player.isPlaying ? "waveform" : player.source.symbol)
+                                .font(.caption2)
+                                .foregroundStyle(player.isPlaying ? Color.mint : Color.white.opacity(0.55))
+                            Text(player.name)
+                                .font(.caption)
+                                .lineLimit(1)
+                            Image(systemName: pinnedID == player.id ? "pin.fill" : "pin")
+                                .font(.caption2)
+                                .foregroundStyle(pinnedID == player.id ? Color.mint : Color.white.opacity(0.35))
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 26)
+                        .background(
+                            player.id == activeID ? Color.mint.opacity(0.16) : Color.white.opacity(0.06),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(player.id == activeID ? Color.white : Color.white.opacity(0.72))
+                    }
+                    .buttonStyle(.plain)
+                    .help(pinnedID == player.id ? "Открепить источник" : "Закрепить источник")
+                    .accessibilityLabel(
+                        "\(player.name), \(pinnedID == player.id ? "закреплён" : "не закреплён")"
+                    )
+                }
+            }
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+private struct MediaNowPlaying: View {
+    let player: UnifiedPlayer
+    let artwork: NSImage?
+    @Binding var draftSeek: Double?
+    let control: (MediaControl) -> Void
+
+    private var sliderMaximum: Double { max(player.duration, 0.001) }
+
+    private var displayedPosition: Double {
+        MediaModel.clampSeek(draftSeek ?? player.position, duration: player.duration)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                artworkThumbnail
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(player.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(player.displayArtist)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Image(systemName: player.source.symbol)
+                        Text(player.name)
+                        if player.isPlaying {
+                            Text("· играет")
+                                .foregroundStyle(.mint)
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            VStack(spacing: 2) {
+                Slider(
+                    value: Binding(
+                        get: { min(max(displayedPosition, 0), sliderMaximum) },
+                        set: { draftSeek = $0 }
+                    ),
+                    in: 0...sliderMaximum
+                ) { editing in
+                    guard !editing, let target = draftSeek else { return }
+                    draftSeek = nil
+                    control(.seek(target))
+                }
+                .tint(.mint)
+
+                HStack {
+                    Text(MediaModel.timeText(displayedPosition))
+                    Spacer()
+                    Text(MediaModel.timeText(player.duration))
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 16) {
+                transportButton("backward.fill", label: "Предыдущий трек") {
+                    control(.previous)
+                }
+
+                Button {
+                    control(.toggle)
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.mint)
+                        .frame(width: 38, height: 38)
+                        .background(.mint.opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help(player.isPlaying ? "Пауза" : "Воспроизвести")
+                .accessibilityLabel(player.isPlaying ? "Пауза" : "Воспроизвести")
+
+                transportButton("forward.fill", label: "Следующий трек") {
+                    control(.next)
+                }
+
+                Spacer(minLength: 0)
+
+                transportButton("arrow.up.forward.app", label: "Открыть плеер") {
+                    control(.open)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var artworkThumbnail: some View {
+        Group {
+            if let artwork {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: 25))
+                    .foregroundStyle(.mint)
+            }
+        }
+        .frame(width: 64, height: 64)
+        .background(.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityLabel("Обложка трека")
+    }
+
+    private func transportButton(
+        _ symbol: String,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white.opacity(0.85))
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct MediaEmptyState: View {
+    let hasPlayers: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: hasPlayers ? "pause.circle" : "music.note")
+                .font(.title2)
+                .foregroundStyle(.tertiary)
+                .frame(width: 32)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hasPlayers ? "Сейчас ничего не играет" : "Плееры не запущены")
+                    .font(.callout.weight(.medium))
+                Text(
+                    hasPlayers
+                        ? "Нажмите воспроизведение в плеере или выберите источник."
+                        : "Запустите Spotify, Apple Music или включите музыку в браузере."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+    }
+}
+
+private struct MediaAutomationNotice: View {
+    let hint: String
+    let openSettings: () -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "lock.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .padding(.top, 1)
+
+            Text(hint)
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Button("Настройки", action: openSettings)
+                    .controlSize(.small)
+                Button("Проверить", action: retry)
+                    .controlSize(.small)
+            }
+        }
+    }
+}

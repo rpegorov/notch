@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p dist
+xcodegen generate
+xcodebuild -project Notch.xcodeproj -scheme Notch -configuration Release -derivedDataPath "$PWD/build" -jobs 2 CODE_SIGNING_ALLOWED=NO build
+app=dist/Notch.app
+if [[ -e "$app" ]]; then mv "$app" "dist/Notch-$(date +%s).app"; fi
+ditto build/Build/Products/Release/Notch.app "$app"
+# Xcode removes headers when copying the XCFramework. Seal the resulting framework again.
+codesign --force -s - "$app/Contents/Frameworks/Sparkle.framework"
+codesign --force -s - --entitlements Config/LocalSafari.entitlements "$app/Contents/PlugIns/NotchSafari.appex"
+
+codesign --force -s - "$app"
+codesign --verify --deep --strict "$app"
+echo "$PWD/$app"

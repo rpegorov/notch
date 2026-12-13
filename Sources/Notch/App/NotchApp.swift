@@ -1,0 +1,126 @@
+import SwiftUI
+import AppKit
+
+@main struct NotchApp {
+    @MainActor static func main() async {
+        let args = CommandLine.arguments
+        if args.contains("--native-media") {
+            NativeMedia.serve()
+            return
+        }
+        if args.contains("--check-controls") {
+            probeControls()
+            return
+        }
+        if let i = args.firstIndex(of: "--check-drafta"), args.indices.contains(i + 1) {
+            do {
+                if try await !CaptureProbe.check(query: args[i + 1]) { exit(2) }
+            } catch { print("Drafta unavailable"); exit(1) }
+            return
+        }
+        if args.contains("--check-orca") {
+            do {
+                let client = Orca()
+                for host in try await client.hosts() {
+                    let result = try await client.list(host)
+                    print("\(host.name): \(result.agents.count) sessions, truncated=\(result.truncated)")
+                }
+            } catch { print(error.localizedDescription); exit(1) }
+            return
+        }
+        launch(args)
+    }
+
+    @MainActor static func probeControls() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let controls = ControlsModel()
+        controls.start()
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        print("audio inputs=\(controls.inputs.count) outputs=\(controls.outputs.count) adjustable=\(controls.isVolumeAdjustable)")
+        print("screens=\(controls.displays.count) brightness=\(controls.brightnessAvailable ? String(controls.brightnessPercent) : "unavailable") \(controls.betterDisplay.detail)")
+        controls.stop()
+    }
+
+    @MainActor static func launch(_ args: [String]) {
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        let delegate = NotchDelegate()
+        if args.contains("--smoke") {
+            delegate.smoke()
+            return
+        }
+        if let i = args.firstIndex(of: "--render"), args.indices.contains(i + 1) {
+            delegate.render(path: args[i + 1])
+            return
+        }
+        application.delegate = delegate
+        withExtendedLifetime(delegate) { application.run() }
+    }
+}
+
+@MainActor final class NotchDelegate: NSObject, NSApplicationDelegate {
+    let hub = Hub()
+    var controller: PanelController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let panel = PanelController(hub: hub)
+        controller = panel
+        hub.surface.hideSecondary = { NSApp.currentSystemPresentationOptions.contains(.fullScreen) }
+        panel.install()
+        hub.start()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(hide),
+            name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(hide),
+            name: NSWorkspace.screensDidSleepNotification, object: nil)
+        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(resume), name: name, object: nil)
+        }
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(volumeChanged(_:)), name: name, object: nil)
+        }
+    }
+
+    @objc func volumeChanged(_ note: Notification) {
+        guard UserDefaults.standard.bool(forKey: "showVolumes"),
+              let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL,
+              url.path.hasPrefix("/Volumes/") else { return }
+        let mounted = note.name == NSWorkspace.didMountNotification
+        hub.surface.receive(.init(symbol: "externaldrive", title: url.lastPathComponent,
+                                  detail: mounted ? "Диск подключён" : "Диск извлечён", section: .files, priority: 4))
+    }
+
+    @objc func resume() { hub.surface.suspended = false }
+
+    @objc func hide() {
+        hub.surface.suspended = true
+        hub.surface.clearHistory()
+        controller?.close()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.stop()
+        hub.stop()
+    }
+
+    /// Exercise the actual SwiftUI hierarchy in an unordered host, without stealing focus.
+    func render(path: String) {
+        let container = URL(fileURLWithPath: path, isDirectory: true)
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 496, height: 494),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let view = NSHostingView(rootView: NotchRoot().environment(hub))
+        window.contentView = view
+        hub.surface.screenInset = 32
+        do {
+            try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+            for (i, section) in SectionID.allCases.enumerated() {
+                hub.surface.open(section)
+                view.layoutSubtreeIfNeeded()
+                guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                guard let png = rep.representation(using: .png, properties: [:]) else { exit(1) }
+                try png.write(to: container.appending(path: "screen-\(i).png"))
+            }
+        } catch { print(error); exit(1) }
+    }
+}

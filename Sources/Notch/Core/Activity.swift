@@ -1,0 +1,139 @@
+import Foundation
+import Observation
+
+enum SectionID: String, CaseIterable, Identifiable, Codable {
+    case now = "Сейчас", files = "Файлы", agents = "Агенты", day = "День"
+    case capture = "Заметки", inbox = "Входящие", settings = "Настройки"
+    var id: Self { self }
+    var symbol: String {
+        switch self {
+        case .now: "waveform"
+        case .files: "tray"
+        case .agents: "terminal"
+        case .day: "calendar"
+        case .capture: "square.and.pencil"
+        case .inbox: "bell"
+        case .settings: "gearshape"
+        }
+    }
+}
+
+struct Activity: Identifiable, Equatable {
+    let id = UUID()
+    let symbol: String
+    let title: String
+    let detail: String
+    let section: SectionID
+    let date = Date()
+    var priority: Int = 3
+    var source: String?
+    var key: String { source ?? symbol }
+}
+
+struct ActivityQueue {
+    private(set) var pending: [Activity] = []
+    private(set) var history: [Activity] = []
+
+    mutating func add(_ item: Activity, present: Bool) {
+        pending.removeAll { $0.key == item.key }
+        if let last = history.first, last.key == item.key, item.date.timeIntervalSince(last.date) < 1 {
+            history.removeFirst()
+        }
+        history.insert(item, at: 0)
+        history = Array(history.prefix(80))
+        guard present else { return }
+        let index = pending.firstIndex { $0.priority > item.priority } ?? pending.endIndex
+        pending.insert(item, at: index)
+        pending = Array(pending.prefix(6))
+    }
+
+    mutating func pop() -> Activity? { pending.isEmpty ? nil : pending.removeFirst() }
+    mutating func remove(_ item: Activity) {
+        history.removeAll { $0.id == item.id }
+        pending.removeAll { $0.id == item.id }
+    }
+    mutating func clear() { history.removeAll(); pending.removeAll() }
+    mutating func acknowledge() { pending.removeAll() }
+}
+
+@MainActor @Observable final class Surface {
+    enum Mode: Equatable { case idle, card(Activity), hub, drop }
+    var mode = Mode.idle
+    var section = SectionID.now
+    var history = ActivityQueue()
+    let rules = ActivityRules()
+    var screenInset: CGFloat = 0
+    var quiet = UserDefaults.standard.bool(forKey: "quiet") {
+        didSet { UserDefaults.standard.set(quiet, forKey: "quiet") }
+    }
+    var privateMode = UserDefaults.standard.bool(forKey: "privacy") {
+        didSet { UserDefaults.standard.set(privateMode, forKey: "privacy") }
+    }
+    var suspended = false
+    var hideSecondary: () -> Bool = { false }
+    private var snoozed: [UUID: Task<Void, Never>] = [:]
+    var banner: String?
+    var change: (Mode) -> Void = { _ in }
+    var dismiss: () -> Void = {}
+    private var expiry: Task<Void, Never>?
+    private var statusExpiry: Task<Void, Never>?
+
+    func open(_ section: SectionID) {
+        self.section = section
+        history.acknowledge()
+        transition(.hub)
+    }
+
+    func transition(_ newMode: Mode) {
+        expiry?.cancel()
+        mode = newMode
+        change(newMode)
+    }
+
+    func toast(_ message: String) {
+        statusExpiry?.cancel()
+        banner = message
+        statusExpiry = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { banner = nil }
+        }
+    }
+
+    func snooze(_ item: Activity, duration: Duration = .seconds(600)) {
+        history.remove(item)
+        snoozed[item.id]?.cancel()
+        snoozed[item.id] = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled, let self else { return }
+            self.snoozed[item.id] = nil
+            self.receive(Activity(symbol: item.symbol, title: item.title, detail: item.detail,
+                                  section: item.section, priority: item.priority, source: item.source))
+        }
+    }
+
+    func clearHistory() {
+        snoozed.values.forEach { $0.cancel() }
+        snoozed.removeAll()
+        history.clear()
+    }
+
+    func receive(_ item: Activity) {
+        guard !privateMode, !suspended, rules[item.channel] != .off else { return }
+        let allowed = rules[item.channel] == .card && mode != .hub && mode != .drop && (item.priority <= 2 || (!quiet && !hideSecondary()))
+        history.add(item, present: allowed)
+        guard allowed else { return }
+        if case .card(let active) = mode {
+            if active.key == item.key || item.priority < active.priority { advance() }
+        } else if mode == .idle { advance() }
+    }
+
+    func advance() {
+        guard let first = history.pop() else { transition(.idle); return }
+        transition(.card(first))
+        expiry = Task {
+            try? await Task.sleep(for: .seconds(first.priority == 0 ? 1.2 : 3.5))
+            guard !Task.isCancelled else { return }
+            advance()
+        }
+    }
+}
