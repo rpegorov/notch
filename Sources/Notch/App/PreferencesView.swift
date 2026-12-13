@@ -23,6 +23,7 @@ struct PreferencesView: View {
                 } catch { failure = error.localizedDescription }
             }))
             Divider()
+            UpdateSettings(updates: hub.updates)
             DisclosureGroup("Показ событий") {
                 ForEach(Channel.allCases) { channel in
                     Picker(channel.label, selection: Binding(get: { surface.rules[channel] },
@@ -38,7 +39,6 @@ struct PreferencesView: View {
             Divider()
             HStack {
                 Link("Notch на GitHub", destination: URL(string: "https://github.com/rpegorov/notch")!)
-                if hub.updates.available { Button("Обновления") { hub.updates.check() } }
                 Spacer()
                 Button("Завершить Notch") { NSApp.terminate(nil) }
             }

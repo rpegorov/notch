@@ -15,6 +15,12 @@
 <key>NSAppleEventsUsageDescription</key><string>Control selected media players and access Notes or Mail when you request it.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Show your schedule and create events from the Day tab.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>Show and edit reminders from the Day tab.</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUAllowsAutomaticUpdates</key><true/>
+<key>SUAutomaticallyUpdate</key><false/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
 <key>SUFeedURL</key><string>$(NOTCH_FEED_URL)</string>
 <key>SUPublicEDKey</key><string>$(NOTCH_UPDATE_KEY)</string>
 </dict></plist>

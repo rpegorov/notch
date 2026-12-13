@@ -4,6 +4,10 @@ import AppKit
 @main struct NotchApp {
     @MainActor static func main() async {
         let args = CommandLine.arguments
+        if args.contains("--check-updates") {
+            probeUpdates()
+            return
+        }
         if args.contains("--native-media") {
             NativeMedia.serve()
             return
@@ -34,6 +38,21 @@ import AppKit
             return
         }
         launch(args)
+    }
+
+    @MainActor private static func probeUpdates() {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let updates = Updates()
+        updates.start()
+        guard updates.available else { print("No configured update channel"); exit(2) }
+        updates.inspect()
+        let deadline = Date().addingTimeInterval(50)
+        while updates.inspectResult == nil && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        guard let result = updates.inspectResult else { print("Sparkle check timed out"); exit(3) }
+        print(result)
+        if !result.hasPrefix("Verified") { exit(4) }
     }
 
     @MainActor static func probeControls() {
