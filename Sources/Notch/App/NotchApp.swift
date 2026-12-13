@@ -49,8 +49,12 @@ import AppKit
 
     @MainActor static func launch(_ args: [String]) {
         let application = NSApplication.shared
-        application.setActivationPolicy(.accessory)
+        application.setActivationPolicy(args.contains("--check-ui") ? .prohibited : .accessory)
         let delegate = NotchDelegate()
+        if args.contains("--check-ui") {
+            InteractionCheck(hub: delegate.hub).run()
+            return
+        }
         if args.contains("--smoke") {
             delegate.smoke()
             return

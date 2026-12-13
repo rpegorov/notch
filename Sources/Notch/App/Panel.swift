@@ -23,7 +23,8 @@ final class NotchPanel: NSPanel {
         return super.performKeyEquivalent(with: event)
     }
 
-    override var canBecomeKey: Bool { true }
+    var allowsKeyInput = true
+    override var canBecomeKey: Bool { allowsKeyInput }
     override var canBecomeMain: Bool { false }
     var closeHub: () -> Void = {}
     override func cancelOperation(_ sender: Any?) { closeHub() }
@@ -71,6 +72,7 @@ struct TopEdge {
         self.hub = hub
         super.init()
         let surface = hub.surface
+        panel.allowsKeyInput = !offscreen
         panel.title = "Notch"
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -166,7 +168,11 @@ struct TopEdge {
                            leftEnd: s.auxiliaryTopLeftArea?.maxX, rightStart: s.auxiliaryTopRightArea?.minX)
         hub.surface.screenInset = edge.inset
         hub.isOpen = mode == .hub
-        let rect = edge.rect(mode)
+        var rect = edge.rect(mode)
+        if offscreen {
+            rect.origin.x = (NSScreen.screens.map { $0.frame.minX }.min() ?? 0) - 4096
+            rect.origin.y = (NSScreen.screens.map { $0.frame.minY }.min() ?? 0) - 4096
+        }
         panel.setFrame(rect, display: true)
         guard !offscreen else { return }
         panel.orderFrontRegardless()

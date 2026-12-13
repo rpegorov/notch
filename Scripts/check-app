@@ -8,6 +8,7 @@ scratch=$(mktemp -d "/var/tmp/notch-smoke-XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 python3 Tests/Bridge/native_smoke.py "$bin"
 HOME="$scratch" CFFIXED_USER_HOME="$scratch" /usr/bin/time -l "$bin" --smoke
+HOME="$scratch" CFFIXED_USER_HOME="$scratch" "$bin" --check-ui
 HOME="$scratch" CFFIXED_USER_HOME="$scratch" "$bin" --render "$scratch/screens"
 test "$(find "$scratch/screens" -name 'screen-*.png' | wc -l)" -eq 7
 echo 'Seven offscreen views rendered'
