@@ -32,7 +32,11 @@ enum NativeMedia {
     func restart() {
         stop()
         guard UserDefaults.standard.bool(forKey: "externalMedia") else { return }
-        let folders = [MediaWire.folder, MediaWire.safariFolder].compactMap { $0 }
+        connect(folders: [MediaWire.folder, MediaWire.safariFolder].compactMap { $0 })
+    }
+
+    func connect(folders: [URL]) {
+        task?.cancel()
         store.send = { [weak self] id, command in self?.send(id, command) }
         task = Task { [weak self] in
             while !Task.isCancelled {

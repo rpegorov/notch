@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Install one helper for the current account. Never edit harness or SSH settings."""
+import os
+from pathlib import Path
+import tempfile
+
+source = Path(__file__).resolve().parents[1] / "Integrations/Agents/notch-requests"
+target = Path.home() / ".local/bin/notch-requests"
+target.parent.mkdir(parents=True, exist_ok=True)
+data = source.read_bytes()
+with tempfile.NamedTemporaryFile(dir=target.parent) as tmp:
+    tmp.write(data)
+    tmp.flush()
+    os.fchmod(tmp.fileno(), 0o700)
+    try:
+        os.link(tmp.name, target)
+    except FileExistsError:
+        if target.is_symlink() or not target.is_file() or target.read_bytes() != data:
+            raise SystemExit("Existing helper differs. Review before replacing it.")
+        if not os.access(target, os.X_OK):
+            raise SystemExit("Existing helper is not executable.")
+print("Helper is installed. Hooks and host settings are unchanged.")

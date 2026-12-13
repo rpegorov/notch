@@ -19,15 +19,14 @@ Create `~/Library/Application Support/Notch/Media` with mode 700, install the co
 
 ## Orca
 
-Use the Agents tab to choose local or paired Orca environments. Notch calls the CLI in /Applications/Orca.app and periodically refreshes session summaries while enabled. Text replies target chat sessions on the selected machine. The CLI carries the message as a process argument. Do not paste secrets. When delivery cannot be established, check the original chat before resending. A normal message cannot resolve a tool permission prompt.
+Use the Agents tab to choose local or paired Orca environments. Notch calls the CLI in /Applications/Orca.app and periodically refreshes session summaries while enabled. Text replies target chat sessions on the selected machine. The CLI carries the message as a process argument. Do not paste secrets. After Orca admits the message, Notch checks the ticket on that same host. If the turn takes longer than seven seconds, use the status check button to look up that ticket without sending another message. If admission itself is uncertain, check the original chat before resending. A normal message cannot resolve a tool permission prompt.
 
 ## Explicit permission and question hooks
 
-The optional helper requires Python 3.9+. Install it **on each selected host** as a user-owned executable at `~/.local/bin/notch-requests`. For example, from the repository:
+The optional helper requires Python 3.9+. From a checkout on each chosen host, run the user-scoped installer. It creates `~/.local/bin/notch-requests` and refuses to replace a different executable. It does not modify any agent or SSH configuration.
 
 ```sh
-mkdir -p ~/.local/bin
-install -m 700 Integrations/Agents/notch-requests ~/.local/bin/notch-requests
+Scripts/install-agent-bridge
 ```
 
 Merge the following into your existing hooks configuration, preserving other hooks and policies. Use the relevant command in Codex hooks.json or Claude Code settings.json. Check your client's current schema and trust the hook only after reviewing the helper.

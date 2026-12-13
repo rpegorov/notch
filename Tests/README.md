@@ -22,6 +22,14 @@ dist/Notch.app/Contents/MacOS/Notch --check-orca
 dist/Notch.app/Contents/MacOS/Notch --check-drafta "Your test note"
 ```
 
+## Opt-in end-to-end tests
+
+The following tests are excluded from regular test runs. Each one uses the actual integration and must be enabled explicitly.
+
+- **Browser.** With Playwright 1.66 and its Chromium browser installed, run `node Tests/Bridge/browser.cjs` after building the app. The script loads the unpacked extension into a disposable, muted, headless profile. It intercepts the YouTube page URL locally, supplies a generated media stream and uses the Swift bridge to pause, seek and resume. It does not test the live YouTube user interface.
+- **Agent helper.** After installing the helper, use `NOTCH_RUN_HOOK_CHECK=YES swift test -j 2 --filter LiveHookTests`. Add `NOTCH_HOOK_HOST` with a trusted SSH alias for the remote check. The test creates a synthetic question, replies only to its random session and verifies replay rejection.
+- **Orca chat.** Use only a new disposable chat with an agent instructed to return `NOTCH_READY`, then echo the next message verbatim prefixed with `RECEIVED_`. Set `NOTCH_RUN_CHAT_CHECK=YES`, `NOTCH_CHAT_HOST` (local or a paired environment UUID), `NOTCH_CHAT_SESSION` (the new chat UUID), `NOTCH_CHAT_NONCE` (a fresh UUID) and `NOTCH_CHAT_READY` (the exact initial marker or previous verified echo). Run `swift test -j 2 --filter LiveChatTests`. This sends a real message and may use provider credit. Inspect the destination before any retry.
+
 ## Interactive checks
 
 - On a separate display, test a passive event while typing, then open with Option-Command-N, paste a draft and dismiss with Escape. Repeat in a full-screen Space and after wake.
