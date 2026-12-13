@@ -44,8 +44,41 @@ struct Orca: Sendable {
     struct EnvironmentList: Decodable { let environments: [AgentHost] }
     struct ChatList: Decodable { let agents: [Chat]; let truncated: Bool }
     struct Envelope<T: Decodable>: Decodable { let ok: Bool; let result: T? }
-    private struct Accepted: Decodable { let requestId: String?; let accepted: Bool? }
-    private struct Receipt: Decodable { let status: String?; let state: String?; let outcome: String? }
+    struct Accepted: Decodable, Sendable {
+        struct Ticket: Decodable, Sendable {
+            let kind, orcaSessionId, requestId: String
+        }
+        let status: String
+        let receipt: Ticket
+
+        func validatedID(for session: String) throws -> String {
+            guard status == "accepted", receipt.kind == "chat", receipt.orcaSessionId == session,
+                  UUID(uuidString: receipt.requestId) != nil else { throw AgentError.uncertain }
+            return receipt.requestId
+        }
+    }
+
+    struct Receipt: Decodable, Sendable {
+        let status, requestId, orcaSessionId: String
+        let outcome: String?
+        func result(request: String, session: String) -> DeliveryStatus {
+            guard requestId == request, orcaSessionId == session else { return .unknown }
+            switch status {
+            case "done": return outcome == "success" ? .answered : .ended
+            case "refused": return .refused
+            case "fenced": return .replaced
+            default: return .unknown
+            }
+        }
+    }
+
+    enum DeliveryStatus: String {
+        case answered = "Агент ответил"
+        case ended = "Агент завершил ход без успешного ответа"
+        case refused = "Orca отклонила сообщение"
+        case replaced = "Сеанс заменён. Проверьте чат в Orca"
+        case unknown = "Принято в Orca · результат пока неизвестен"
+    }
     let path: String
     init(path: String = "/Applications/Orca.app/Contents/Resources/bin/orca") { self.path = path }
 
@@ -76,16 +109,13 @@ struct Orca: Sendable {
         }) else { throw AgentError.stale }
         do {
             let result: Accepted = try await request(["agent", "send", "--id", target.selector, "--text=" + message], host: target.host)
-            guard result.accepted != false, let id = result.requestId, !id.isEmpty else { throw AgentError.uncertain }
-            return id
+            return try result.validatedID(for: target.chat.orcaSessionId)
         } catch { throw AgentError.uncertain }
     }
 
-    func receipt(_ id: String, host: AgentHost) async -> String {
-        guard let answer: Receipt = try? await request(["agent", "wait", id, "--timeout", "4"], host: host) else {
-            return "Принято в Orca · результат пока неизвестен"
-        }
-        if (answer.state ?? answer.status) == "done", answer.outcome == "success" { return "Агент ответил" }
-        return "Принято в Orca · проверьте результат в чате"
+    func receipt(_ id: String, for item: Destination) async -> DeliveryStatus {
+        guard let answer: Receipt = try? await request(["agent", "wait", id, "--timeout", "7"], host: item.host)
+            else { return .unknown }
+        return answer.result(request: id, session: item.chat.orcaSessionId)
     }
 }

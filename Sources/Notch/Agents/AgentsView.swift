@@ -7,6 +7,7 @@ import SwiftUI
     var failure: String?
     var status: [String: String] = [:]
     var sending: Set<String> = []
+    private(set) var pending: [String: String] = [:]
     var drafts: [String: String] = [:]
     var enabled = Set(UserDefaults.standard.stringArray(forKey: "hosts") ?? [])
     var feedback: Feedback = { _,_,_ in }
@@ -79,15 +80,31 @@ import SwiftUI
         }
     }
 
+    private func verify(_ request: String, for item: Destination) async {
+        let outcome = await orca.receipt(request, for: item)
+        guard pending[item.id] == request else { return }
+        status[item.id] = outcome.rawValue
+        if outcome != .unknown { pending[item.id] = nil }
+    }
+
+    func checkStatus(_ item: Destination) async {
+        guard enabled.contains(item.host.id), let request = pending[item.id],
+              sending.insert(item.id).inserted else { return }
+        defer { sending.remove(item.id) }
+        await verify(request, for: item)
+        await refresh()
+    }
+
     func submit(_ item: Destination) async {
         guard enabled.contains(item.host.id), let body = drafts[item.id],
               sending.insert(item.id).inserted else { return }
         defer { sending.remove(item.id) }
         do {
             let request = try await orca.send(body, to: item)
-            drafts[item.id] = nil
+            if drafts[item.id] == body { drafts[item.id] = nil }
+            pending[item.id] = request
             status[item.id] = "Принято в Orca"
-            status[item.id] = await orca.receipt(request, host: item.host)
+            await verify(request, for: item)
         } catch { status[item.id] = error.localizedDescription }
         await refresh()
     }
@@ -143,6 +160,10 @@ struct AgentsView: View {
                                 Text(agents.status[item.id] ?? "Сообщение не выдаёт системное разрешение")
                                     .font(.caption).foregroundStyle(.secondary)
                                 Spacer()
+                                if agents.pending[item.id] != nil {
+                                    Button("Проверить") { Task { await agents.checkStatus(item) } }
+                                        .disabled(agents.sending.contains(item.id))
+                                }
                                 Button("Отправить") { Task { await agents.submit(item) } }
                                     .disabled((agents.drafts[item.id] ?? "").isEmpty || agents.sending.contains(item.id))
                             }
