@@ -21,7 +21,7 @@ struct IntegrationSettings: View {
                 .onChange(of: external) { hub.bridge.restart() }
             Toggle("Зеркалировать видимые баннеры", isOn: $mirror)
                 .onChange(of: mirror) { hub.mirror.restart() }
-            Text("Для баннеров нужен доступ к универсальному доступу. Содержимое хранится только до выхода.")
+            Text("Для баннеров разрешите Notch в разделе «Универсальный доступ». Текст хранится до выхода.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Локальные запросы агентов", isOn: $local)
                 .onChange(of: local) { hub.hooks.restart() }

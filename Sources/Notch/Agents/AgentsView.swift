@@ -105,10 +105,17 @@ struct AgentsView: View {
                 Button("Обновить", systemImage: "arrow.clockwise") { Task { await agents.refresh() } }
             }
             if let failure = agents.failure { Text(failure).foregroundStyle(.orange) }
+            if agents.enabled.isEmpty {
+                Text("Выберите компьютеры, чаты которых хотите видеть. Запросы разрешений подключаются отдельно в настройках.")
+                    .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
             HookRequestsView()
             ForEach(agents.hosts) { host in
                 Toggle(host.name, isOn: Binding(get: { agents.enabled.contains(host.id) },
                     set: { agents.set(host, enabled: $0) })).toggleStyle(.switch).controlSize(.small)
+                if agents.sessions[host.id]?.isEmpty == true {
+                    Text("Нет открытых сеансов").font(.caption).foregroundStyle(.secondary)
+                }
                 if let warning = agents.warnings[host.id] { Text(warning).foregroundStyle(.orange) }
                 ForEach(agents.sessions[host.id] ?? []) { item in
                     let chat = item.chat

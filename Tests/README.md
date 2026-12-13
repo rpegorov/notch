@@ -1,0 +1,33 @@
+# Validation
+
+Use Xcode with a macOS 26 or newer SDK and Swift 6.2+. Run focused tests during development. Prepare a candidate with the full sequence below on an Apple Silicon Mac.
+
+```sh
+swift test -j 2
+python3 Tests/Bridge/test_requests.py
+node Tests/Bridge/web.mjs
+Scripts/build-app
+Scripts/check-app
+```
+
+The check script creates a temporary home for fixture data and exercises a real bundle using an unordered AppKit panel. It verifies native media messages, file import, pin recovery, original file survival and the idle/card/Hub lifecycle. It reports a short CPU sample and renders seven screens. This is not a test of visible window ordering, interactive permissions or long-term power usage.
+
+## Optional read-only checks
+
+Run each only for integrations you configured. They query actual devices and applications. The Orca check contacts the paired environments returned by your local CLI. The Drafta check looks for the specified text and reads one matching note. Output contains counts and host names, not messages or note text.
+
+```sh
+dist/Notch.app/Contents/MacOS/Notch --check-controls
+dist/Notch.app/Contents/MacOS/Notch --check-orca
+dist/Notch.app/Contents/MacOS/Notch --check-drafta "Your test note"
+```
+
+## Interactive checks
+
+- On a separate display, test a passive event while typing, then open with Option-Command-N, paste a draft and dismiss with Escape. Repeat in a full-screen Space and after wake.
+- Play two different sources. Pin one and change tracks in the other. Seek and pause should affect only the pinned source. Revoke automation and retry.
+- Change volume and brightness, check the actual device and watch for a second overlay. Repeat with a fixed-level output, a disconnected monitor and no BetterDisplay.
+- Transfer a folder, text and image to another app. Use the multi-item drag grip, Quick Look, Share and AirDrop. Clear the shelf and check that the originals remain.
+- With disposable test chats on two hosts, send one message to each, inspect the original conversation and verify no cross-delivery. Disconnect the remote host, then test a rejected, already-resolved and expired permission.
+- On test accounts, create an event, postpone a reminder and append a Drafta note. Test Apple Notes, Mail and missing permissions. Inspect the original applications for a single resulting change.
+- On a clean machine, install the signed release candidate, confirm Gatekeeper and Safari extension validation, and test an update from a previous signed build.

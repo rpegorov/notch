@@ -48,7 +48,7 @@ struct CaptureView: View {
     }
 }
 
-/// Быстрая заметка (Черновик).
+/// Quick capture and local recovery.
 struct CaptureDraftSectionView: View {
     @Environment(Hub.self) private var hub
 
@@ -150,7 +150,7 @@ struct CaptureDraftSectionView: View {
     }
 }
 
-/// Drafta поиск.
+/// Drafta search.
 struct CaptureSearchSectionView: View {
     @Environment(Hub.self) private var hub
 
@@ -266,7 +266,7 @@ struct CaptureSearchSectionView: View {
     }
 }
 
-/// Почта (Непрочитанные).
+/// Unread mail.
 struct CaptureMailSectionView: View {
     @Environment(Hub.self) private var hub
 

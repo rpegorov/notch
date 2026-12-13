@@ -106,6 +106,9 @@ import AppKit
     /// Exercise the actual SwiftUI hierarchy in an unordered host, without stealing focus.
     func render(path: String) {
         let container = URL(fileURLWithPath: path, isDirectory: true)
+        hub.controls.start()
+        defer { hub.controls.stop() }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.6))
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 496, height: 494),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         let view = NSHostingView(rootView: NotchRoot().environment(hub))

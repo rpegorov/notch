@@ -2,7 +2,27 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+private final class NotchHost<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class NotchPanel: NSPanel {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           let editor = firstResponder as? NSTextView {
+            switch Int(event.keyCode) {
+            case 0: editor.selectAll(nil)
+            case 6: editor.undoManager?.undo()
+            case 7: editor.cut(nil)
+            case 8: editor.copy(nil)
+            case 9: editor.paste(nil)
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     var closeHub: () -> Void = {}
@@ -61,7 +81,7 @@ struct TopEdge {
         panel.level = .init(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.animationBehavior = .none
-        panel.contentView = NSHostingView(rootView: NotchRoot().environment(hub))
+        panel.contentView = NotchHost(rootView: NotchRoot().environment(hub))
         panel.closeHub = { [weak self] in self?.close() }
         surface.change = { [weak self] in self?.display($0) }
         surface.dismiss = { [weak self] in self?.close() }

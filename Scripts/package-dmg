@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=${1:-dist/Notch.app}
+destination=${2:-dist/Notch-local.dmg}
+codesign --verify --strict --deep "$app"
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/notch-dmg-XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+ditto "$app" "$scratch/Notch.app"
+ln -s /Applications "$scratch/Applications"
+mkdir -p "$(dirname "$destination")"
+hdiutil create -ov -format UDZO -volname Notch -srcfolder "$scratch" "$destination"
+hdiutil verify "$destination"

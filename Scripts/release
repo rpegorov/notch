@@ -22,7 +22,7 @@ notarize() {
 notarize dist/Notch.zip
 xcrun stapler staple "$app"
 spctl --assess --type execute "$app"
-hdiutil create -ov -format UDZO -volname Notch -srcfolder "$app" dist/Notch.dmg
+Scripts/package-dmg "$app" dist/Notch.dmg
 codesign --force --timestamp -s "$SIGN_ID" dist/Notch.dmg
 notarize dist/Notch.dmg
 xcrun stapler staple dist/Notch.dmg

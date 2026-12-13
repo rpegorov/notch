@@ -169,12 +169,12 @@ enum MailSaveTarget: Sendable, Equatable {
         }
     }
 
-    func clearDraft() {
+    func clearDraft(announce: Bool = true) {
         draft = CaptureDraft()
         hasRecoveredDraft = false
         appendTargetTitle = ""
         persistDraft()
-        feedback("trash.slash", "Черновик очищен", "Заметка удалена")
+        if announce { feedback("trash.slash", "Черновик очищен", "") }
     }
 
     private func ensureDraftDirectory() {
@@ -218,7 +218,7 @@ enum MailSaveTarget: Sendable, Equatable {
                 let created = MCPResultParsing.joinedText(result).trimmingCharacters(in: .whitespacesAndNewlines)
                 feedback("note.text", "Сохранено в Drafta", created.isEmpty ? scriptedTitle : created)
             }
-            if self.draft == draft { clearDraft() }
+            if self.draft == draft { clearDraft(announce: false) }
         } catch {
             feedback("exclamationmark.triangle", "Не удалось сохранить", Self.russianMCPError(error))
         }
@@ -310,7 +310,7 @@ enum MailSaveTarget: Sendable, Equatable {
             return
         }
         let scriptedTitle = title.isEmpty ? "Быстрая заметка" : title
-        if self.draft == draft { clearDraft() }
+        if self.draft == draft { clearDraft(announce: false) }
         feedback("note.text", "Сохранено в «Заметки»", scriptedTitle)
     }
 
