@@ -6,7 +6,9 @@ The panel stays out of view until you call it or a short activity appears. Integ
 
 **Development preview** · Apple silicon · macOS 26+ · Russian interface · Swift 6
 
-No notarized public binary is available. The local build has an ad-hoc signature. This source repository does not include signing keys or an update feed.
+[Download Notch for macOS](https://github.com/rpegorov/notch/releases/latest) · [Update feed](https://github.com/rpegorov/notch/releases/latest/download/appcast.xml)
+
+Open the DMG and drag Notch to Applications. This preview uses Apple Development signing without Apple notarization. macOS may require first-launch approval. The app checks daily for signed Sparkle updates. You can change automatic checks and downloads in Settings. Replace an older ad-hoc copy manually once to join the update channel.
 
 ## Build
 
@@ -49,4 +51,10 @@ See [integration setup](Integrations/README.md), [validation and manual checks](
 
 ## Distribution
 
-`Scripts/release` requires a Developer ID Application identity, a registered app group for the Safari target, matching signing configuration, a notarytool keychain profile, an HTTPS appcast URL and an EdDSA public key. The release machine must provide `SIGN_ID`, `TEAM_ID`, `NOTARY_PROFILE`, `NOTCH_FEED_URL` and `NOTCH_UPDATE_KEY`. The script signs, submits and staples the app and disk image. Appcast signing and hosting are separate release operations. No updater starts without valid configuration.
+Local builds produced by `Scripts/build-app` are ad hoc and have no active update feed. The release build signs the nested Sparkle components, Safari extension, app and DMG with the same Apple identity. Sparkle additionally signs the disk image and XML feed with the Notch Ed25519 key. Only the public key belongs in `Config/Updates.plist`.
+
+1. Increment both versions in `project.yml` and write `Releases/<version>.md`. Commit the release changes and push them to main.
+2. Use the original signing Mac with the matching Keychain identity and Sparkle account `org.rpegorov.notch`. The release script defaults to the single available Apple Development identity. For notarized distribution, specify a Developer ID Application identity in `SIGN_ID` and a stored notarytool profile in `NOTARY_PROFILE`. The IINA packaging utility is required for the plugin asset.
+3. Run `swift test -j 2`, `Scripts/release --dry-run`, then `Scripts/check-app dist/release-<version>/Notch.app`. Inspect the archive in that release directory. A dirty checkout cannot be published.
+4. Run `Scripts/release --publish` once. It verifies signatures, checksums and version ordering, creates a draft with the assets and makes it the latest GitHub release. If the connection drops, check the existing release before taking further action.
+5. Run `Scripts/verify-publication` on the same Mac. It compares the public downloads to the prepared assets and runs Sparkle's information-only check against the public feed.

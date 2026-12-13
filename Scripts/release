@@ -1,29 +1,107 @@
 #!/bin/bash
+# Default: build and verify a local candidate. Publication is a separate explicit step.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${SIGN_ID:?Developer ID Application identity required}"
-: "${TEAM_ID:?Apple team required}"
-: "${NOTARY_PROFILE:?Keychain profile required}"
-: "${NOTCH_FEED_URL:?HTTPS appcast URL required}"
-: "${NOTCH_UPDATE_KEY:?Sparkle EdDSA public key required}"
-[[ "$SIGN_ID" == "Developer ID Application:"* && "$NOTCH_FEED_URL" == https://* ]]
-security find-identity -p codesigning -v | grep -Fq "$SIGN_ID"
+mode=${1:---dry-run}
+case "$mode" in --dry-run|--publish) ;; *) echo "usage: Scripts/release [--dry-run|--publish]" >&2; exit 2;; esac
+repo=rpegorov/notch
+account=org.rpegorov.notch
+tools="$PWD/build/SourcePackages/artifacts/sparkle/Sparkle/bin"
+key=$(plutil -extract SUPublicEDKey raw Config/Updates.plist)
+feed=$(plutil -extract SUFeedURL raw Config/Updates.plist)
+version=$(awk -F'"' '/MARKETING_VERSION:/{print $2; exit}' project.yml)
+build=$(awk -F'"' '/CURRENT_PROJECT_VERSION:/{print $2; exit}' project.yml)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]]
+[[ "$feed" == "https://github.com/$repo/releases/latest/download/appcast.xml" ]]
+out="dist/release-$version"
+dmg="$out/Notch-$version.dmg"
+app="$out/Notch.app"
+xml="$out/appcast.xml"
+notes="Releases/$version.md"
+[[ -s "$notes" ]]
+verify() {
+    codesign --verify --deep --strict "$app"
+    codesign --verify --strict "$dmg"
+    hdiutil verify "$dmg" >/dev/null
+    [[ "$("$tools/generate_keys" --account "$account" -p)" == "$key" ]]
+    "$tools/sign_update" --account "$account" --verify "$xml"
+    signature=$(python3 Scripts/appcast.py verify "$app" "$dmg" "$xml" "$notes")
+    "$tools/sign_update" --account "$account" --verify "$dmg" "$signature"
+}
+if [[ "$mode" == --publish ]]; then
+    [[ -z "$(git status --porcelain)" && "$(git rev-parse HEAD)" == "$(cat "$out/revision")" ]]
+    [[ "$(gh api repos/$repo/commits/main --jq .sha)" == "$(git rev-parse HEAD)" ]]
+    [[ "$(gh api repos/$repo --jq .visibility)" == public ]]
+    [[ -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]]
+    verify
+    (cd "$out" && shasum -a 256 -c SHA256SUMS)
+    python3 Tests/Bridge/release.py "$out"
+    previous=$(gh release list --repo "$repo" --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[0].tagName // empty')
+    if [[ -n "$previous" ]]; then
+        gh release download "$previous" --repo "$repo" --pattern appcast.xml --output "$out/previous.xml" --clobber
+        "$tools/sign_update" --account "$account" --verify "$out/previous.xml"
+        python3 Scripts/appcast.py advance "$out/previous.xml" "$build" "$version"
+    fi
+    gh release create "v$version" --repo "$repo" --target "$(git rev-parse HEAD)" --draft \
+        --title "Notch $version" --notes-file "$notes" "$dmg" "$xml" "$out/Notch.iinaplgz" "$out/SHA256SUMS"
+    gh release edit "v$version" --repo "$repo" --draft=false --latest
+    echo "Published. Run Scripts/verify-publication to check the public download and Sparkle."
+    exit 0
+fi
+
+identity=${SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development:.*\)".*/\1/p')}
+[[ -n "$identity" && "$identity" != *$'\n'* ]] || { echo 'Set SIGN_ID to one signing identity.' >&2; exit 1; }
+team=$(security find-certificate -c "$identity" -p | openssl x509 -noout -subject -nameopt multiline |
+    awk -F' = ' '/organizationalUnitName/{print $2}')
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]]
+case "$identity" in
+  "Apple Development:"*) stamp=--timestamp=none ;;
+  "Developer ID Application:"*) stamp=--timestamp; : "${NOTARY_PROFILE:?Set a notarytool keychain profile}" ;;
+  *) exit 2 ;;
+esac
+mkdir -p "$out"
 xcodegen generate
 xcodebuild -project Notch.xcodeproj -scheme Notch -configuration Release -derivedDataPath "$PWD/build" -jobs 2 \
-    DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGN_STYLE=Manual \
-    NOTCH_UPDATE_KEY="$NOTCH_UPDATE_KEY" NOTCH_FEED_URL="$NOTCH_FEED_URL" OTHER_CODE_SIGN_FLAGS="--timestamp" build
-app=build/Build/Products/Release/Notch.app
-codesign --verify --deep --strict "$app"
-mkdir -p dist
-ditto -c -k --keepParent "$app" dist/Notch.zip
+    DEVELOPMENT_TEAM="$team" CODE_SIGNING_ALLOWED=NO NOTCH_FEED_URL="$feed" NOTCH_UPDATE_KEY="$key" build
+[[ "$("$tools/generate_keys" --account "$account" -p)" == "$key" ]] || { echo "Public key mismatch" >&2; exit 1; }
+if [[ -d "$app" ]]; then mv "$app" "$out/previous-$(date +%s).app"; fi
+ditto build/Build/Products/Release/Notch.app "$app"
+sign() { codesign --force --sign "$identity" --options runtime "$stamp" "$@"; }
+fw="$app/Contents/Frameworks/Sparkle.framework"
+for part in "$fw"/Versions/Current/XPCServices/*.xpc "$fw/Versions/Current/Autoupdate" "$fw/Versions/Current/Updater.app" "$fw"; do
+    sign "$part"
+done
+for bundle in Notch NotchSafari; do
+    path="$app"
+    template=Notch
+    if [[ "$bundle" == NotchSafari ]]; then path="$app/Contents/PlugIns/NotchSafari.appex"; template=Safari; fi
+    sed "s|\$(NOTCH_MEDIA_GROUP)|$team.org.rpegorov.notch.media|g" "Config/$template.entitlements" > "$out/$bundle.plist"
+done
+sign --entitlements "$out/NotchSafari.plist" "$app/Contents/PlugIns/NotchSafari.appex"
+sign --entitlements "$out/Notch.plist" "$app"
+codesign --verify --strict --deep "$app"
+codesign --verify -R="anchor apple generic and certificate leaf[subject.OU] = \"$team\"" "$app"
+[[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$build" ]]
+[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$version" ]]
 notarize() {
     xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$2"
+    xcrun stapler validate "$2"
 }
-notarize dist/Notch.zip
-xcrun stapler staple "$app"
-spctl --assess --type execute "$app"
-Scripts/package-dmg "$app" dist/Notch.dmg
-codesign --force --timestamp -s "$SIGN_ID" dist/Notch.dmg
-notarize dist/Notch.dmg
-xcrun stapler staple dist/Notch.dmg
-xcrun stapler validate dist/Notch.dmg
+if [[ "$stamp" == --timestamp ]]; then
+    ditto -c -k --keepParent "$app" "$out/Notch.zip"
+    notarize "$out/Notch.zip" "$app"
+    spctl --assess --type execute "$app"
+fi
+Scripts/package-dmg "$app" "$dmg"
+codesign --force --sign "$identity" "$stamp" "$dmg"
+if [[ "$stamp" == --timestamp ]]; then notarize "$dmg" "$dmg"; fi
+signature=$("$tools/sign_update" --account "$account" -p "$dmg")
+python3 Scripts/appcast.py create "$app" "$dmg" "$xml" "$notes" "$signature"
+"$tools/sign_update" --account "$account" "$xml"
+Scripts/package-iina
+cp dist/Notch.iinaplgz "$out/"
+(cd "$out" && shasum -a 256 "Notch-$version.dmg" Notch.iinaplgz appcast.xml > SHA256SUMS)
+verify
+if [[ -z "$(git status --porcelain)" ]]; then git rev-parse HEAD > "$out/revision"; else echo dirty > "$out/revision"; fi
+echo "Verified $dmg and $xml"

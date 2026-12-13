@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo=rpegorov/notch
+version=$(awk -F'"' '/MARKETING_VERSION:/{print $2; exit}' project.yml)
+out="$PWD/dist/release-$version"
+dir=$(mktemp -d "/var/tmp/notch-release-XXXXXXXX")
+trap 'rm -rf -- "$dir"' EXIT
+[[ "$(gh api repos/$repo/releases/latest --jq .tag_name)" == "v$version" ]]
+feed=$(plutil -extract SUFeedURL raw Config/Updates.plist)
+curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 60 "$feed" -o "$dir/appcast.xml"
+cmp "$out/appcast.xml" "$dir/appcast.xml"
+for name in "Notch-$version.dmg" Notch.iinaplgz SHA256SUMS; do
+    curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 90 \
+        "https://github.com/$repo/releases/download/v$version/$name" -o "$dir/$name"
+    cmp "$out/$name" "$dir/$name"
+done
+(cd "$dir" && shasum -a 256 -c SHA256SUMS)
+codesign --verify --strict "$dir/Notch-$version.dmg"
+HOME="$dir" CFFIXED_USER_HOME="$dir" "$out/Notch.app/Contents/MacOS/Notch" --check-updates
