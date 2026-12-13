@@ -25,6 +25,7 @@ struct ReleaseChannel {
     private(set) var checks = false
     private(set) var downloads = false
     private(set) var inspectResult: String?
+    private(set) var outcome: String?
     private var inspecting = false
     private var loadedBuild: String?
     #if canImport(Sparkle)
@@ -78,7 +79,10 @@ struct ReleaseChannel {
 
     func check() {
         #if canImport(Sparkle)
-        if canCheck { controller?.checkForUpdates(nil) }
+        guard canCheck, let controller else { return }
+        outcome = nil
+        NSApp.activate()
+        controller.checkForUpdates(nil)
         #endif
     }
 
@@ -99,9 +103,13 @@ extension Updates: SPUUpdaterDelegate {
     }
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         if inspecting { inspectResult = "Verified newer release: " + item.displayVersionString }
+        else { outcome = "Доступна версия " + item.displayVersionString }
     }
     func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
-        guard inspecting else { return }
+        guard inspecting else {
+            outcome = "Новых обновлений нет"
+            return
+        }
         guard let loadedBuild, loadedBuild == Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else {
             inspectResult = "No matching release in the signed feed"
             return
@@ -110,11 +118,13 @@ extension Updates: SPUUpdaterDelegate {
     }
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
         if inspecting && inspectResult == nil { inspectResult = error.localizedDescription }
+        if !inspecting && outcome == nil { outcome = error.localizedDescription }
     }
 }
 #endif
 
 struct UpdateSettings: View {
+    @Environment(Hub.self) private var hub
     let updates: Updates
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -122,10 +132,16 @@ struct UpdateSettings: View {
                 Label("Notch " + updates.version, systemImage: "arrow.triangle.2.circlepath").font(.headline)
                 Spacer()
                 if updates.available {
-                    Button("Проверить обновления") { updates.check() }.disabled(!updates.canCheck)
+                    Button("Проверить обновления") {
+                        hub.surface.dismiss()
+                        updates.check()
+                    }.disabled(!updates.canCheck)
                 }
             }
             if updates.available {
+                if let outcome = updates.outcome {
+                    Text(outcome).font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Проверять ежедневно", isOn: .init(get: { updates.checks }, set: updates.setChecks))
                 Toggle("Загружать автоматически", isOn: .init(get: { updates.downloads }, set: updates.setDownloads))
                     .disabled(!updates.checks)
