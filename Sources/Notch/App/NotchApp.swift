@@ -72,11 +72,14 @@ import AppKit
     @MainActor static func launch(_ args: [String]) {
         let application = NSApplication.shared
         application.setActivationPolicy(args.contains("--check-ui") ? .prohibited : .accessory)
-        let delegate = NotchDelegate()
         if args.contains("--check-ui") {
-            InteractionCheck(hub: delegate.hub).run()
+            let suite = "notch-smoke-" + UUID().uuidString
+            guard let defaults = UserDefaults(suiteName: suite) else { exit(2) }
+            defer { defaults.removePersistentDomain(forName: suite) }
+            InteractionCheck(hub: Hub(defaults: defaults), defaults: defaults).run()
             return
         }
+        let delegate = NotchDelegate()
         if args.contains("--smoke") {
             delegate.smoke()
             return
@@ -159,6 +162,7 @@ import AppKit
         let view = NSHostingView(rootView: NotchRoot().environment(hub))
         window.contentView = view
         hub.surface.screenInset = 32
+        hub.surface.cameraWidth = 184
         do {
             try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
             func capture(_ name: String) throws {
@@ -174,6 +178,18 @@ import AppKit
                 try capture("screen-\(i).png")
             }
             if example, let player = hub.media.resolveActive(externalPlayers: hub.external.players) {
+                let width = hub.surface.cameraWidth + hub.surface.musicShoulder * 2
+                window.setContentSize(NSSize(width: width, height: 36))
+                hub.surface.transition(.idle)
+                try capture("compact.png")
+                window.setContentSize(NSSize(width: 380, height: 186))
+                hub.surface.transition(.mini)
+                try capture("mini.png")
+                hub.surface.screenInset = 0
+                window.setContentSize(NSSize(width: 336, height: 262))
+                hub.surface.transition(.quick)
+                try capture("menu.png")
+                hub.surface.screenInset = 32
                 window.setContentSize(NSSize(width: 348, height: 96))
                 hub.surface.transition(.card(.init(symbol: "play.rectangle", title: player.title,
                                                     detail: player.name, section: .now, track: TrackIdentity(player))))

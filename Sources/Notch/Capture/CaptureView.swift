@@ -36,13 +36,13 @@ struct CaptureView: View {
     private var header: some View {
         HStack(spacing: 7) {
             Image(systemName: "square.and.pencil")
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             Text("Заметки").font(.headline)
             Spacer(minLength: 0)
             if hub.capture.draftaAvailable {
                 Label("Drafta", systemImage: "checkmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.mint.opacity(0.8))
+                    .foregroundStyle(Color.accentColor.opacity(0.8))
             }
         }
     }
@@ -58,21 +58,21 @@ struct CaptureDraftSectionView: View {
             if capture.hasRecoveredDraft {
                 Label("Черновик восстановлен", systemImage: "arrow.counterclockwise.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
             }
 
             TextField("Заголовок", text: $capture.draft.title)
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
             TextEditor(text: $capture.draft.body)
                 .font(.callout)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 6)
                 .frame(minHeight: 84, maxHeight: 126)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
             notebookPicker($capture.draft.notebook)
 
@@ -80,13 +80,13 @@ struct CaptureDraftSectionView: View {
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
 
             if capture.draft.mode == .append {
                 HStack(spacing: 6) {
                     Label("Дописать в: \(capture.appendTargetTitle)", systemImage: "text.append")
                         .font(.caption)
-                        .foregroundStyle(.mint)
+                        .foregroundStyle(Color.accentColor)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Button("Создать новую") {
@@ -130,7 +130,7 @@ struct CaptureDraftSectionView: View {
 
     private func notebookPicker(_ selection: Binding<String?>) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "books.vertical").foregroundStyle(.mint)
+            Image(systemName: "books.vertical").foregroundStyle(Color.accentColor)
             if hub.capture.notebooks.isEmpty {
                 Button("Загрузить блокноты Drafta") { Task { await hub.capture.prepareDrafta() } }
                     .font(.caption)
@@ -170,7 +170,7 @@ struct CaptureSearchSectionView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .tint(.mint)
+                .tint(Color.accentColor)
                 Button("Обновить") {
                     Task { await hub.capture.refreshDrafta() }
                 }
@@ -225,7 +225,7 @@ struct CaptureSearchSectionView: View {
     private func resultRow(_ note: DraftaNote) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "doc.text")
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 1) {
                 Text(note.title).font(.callout).lineLimit(1)
                 if let notebook = note.notebook, !notebook.isEmpty {
@@ -243,26 +243,26 @@ struct CaptureSearchSectionView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
-            .tint(.mint)
+            .tint(Color.accentColor)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func previewBlock(_ note: DraftaNote) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(note.title, systemImage: "doc.text.magnifyingglass")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
                 .lineLimit(1)
             Text(hub.capture.previewText)
                 .font(.caption)
-                .foregroundStyle(Color.white.opacity(0.85))
+                .foregroundStyle(Color.primary.opacity(0.85))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(8)
-        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -323,7 +323,7 @@ struct CaptureMailSectionView: View {
             HStack(spacing: 8) {
                 Image(systemName: "envelope.fill")
                     .font(.caption)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                 Text(message.subject.isEmpty ? "Без темы" : message.subject)
                     .font(.callout)
                     .lineLimit(1)
@@ -356,11 +356,11 @@ struct CaptureMailSectionView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .controlSize(.mini)
-                .tint(.mint)
+                .tint(Color.accentColor)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
     }
 }

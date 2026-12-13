@@ -6,17 +6,28 @@ import SwiftUI
 struct ControlsView: View {
     @Environment(Hub.self) private var hub
 
+    @AppStorage("style.hub") private var skin = Skin.ink
     private var model: ControlsModel { hub.controls }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let layout = skin.tiled ? AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                                : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        layout {
             audioSection
-            Divider()
+                .padding(skin.tiled ? 10 : 0)
+                .background(tile, in: RoundedRectangle(cornerRadius: 14))
+            if !skin.tiled { Divider() }
             brightnessSection
+                .padding(skin.tiled ? 10 : 0)
+                .background(skin == .pop ? Color.pink.opacity(0.22) : tile, in: RoundedRectangle(cornerRadius: 14))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tint(.mint)
+        .tint(skin.accent)
         .onAppear { model.readBrightness() }
+    }
+
+    private var tile: Color {
+        skin == .pop ? skin.highlight : skin.text.opacity(skin.tiled ? 0.07 : 0)
     }
 
     // MARK: Audio
@@ -25,7 +36,7 @@ struct ControlsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: model.volume.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(skin.accent)
                     .frame(width: 20)
                 Text("Звук").font(.callout).fontWeight(.semibold)
                 Spacer(minLength: 4)
@@ -56,7 +67,7 @@ struct ControlsView: View {
                    in: 0...1) { editing in
                 if !editing { model.commitVolume() }
             }
-            .tint(.mint)
+            .tint(skin.accent)
             .accessibilityLabel("Громкость")
             Text("\(model.volume.percent)%")
                 .font(.caption.monospacedDigit())
@@ -118,7 +129,7 @@ struct ControlsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "sun.max.fill")
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(skin.accent)
                     .frame(width: 20)
                 Text("Яркость").font(.callout).fontWeight(.semibold)
                 Spacer(minLength: 4)
@@ -192,7 +203,7 @@ struct ControlsView: View {
                        in: 0...1) { editing in
                     if !editing { model.commitBrightness() }
                 }
-                .tint(.mint)
+                .tint(skin.accent)
                 .accessibilityLabel("Яркость")
                 Text("\(model.brightnessPercent)%")
                     .font(.caption.monospacedDigit())

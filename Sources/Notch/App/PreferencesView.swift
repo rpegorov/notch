@@ -16,6 +16,7 @@ struct PreferencesView: View {
                 Text("Чтобы вернуть значок, нажмите на вырез или центр верхнего края экрана и откройте настройки.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            AppearanceSettings()
             HUDSettings()
             AgendaConnections(model: hub.agenda)
             Toggle("Открывать при наведении", isOn: $hover)

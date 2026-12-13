@@ -8,6 +8,10 @@ struct NotchRoot: View {
     @AppStorage("hud.position") private var position = HUDPosition.notch
     @AppStorage("hud.motion") private var hudMotion = HUDMotion.smooth
     @AppStorage("hud.style") private var hudStyle = HUDStyle.contour
+    @AppStorage("style.notch") private var notchSkin = Skin.ink
+    @AppStorage("style.hub") private var hubSkin = Skin.ink
+    @AppStorage("style.menu") private var menuSkin = Skin.ink
+    @AppStorage("style.indicator") private var choice = MusicIndicator.automatic
     @State private var hovering = false
     @State private var dragTarget = false
 
@@ -16,24 +20,50 @@ struct NotchRoot: View {
         let playing = active.flatMap { $0.isPlaying && $0.hasTrack ? TrackIdentity($0) : nil }
         let surface = hub.surface
         let isLevel: Bool = if case .card(let item) = surface.mode { item.hud != nil } else { false }
-        let topRadius: CGFloat = isLevel && position != .notch ? 26 : 0
+        let indicator = choice.resolved(for: notchSkin)
+        let showMusic = active?.hasTrack == true && indicator != .hidden && !surface.privateMode
+            && !surface.suspended && surface.rules[.media] == .card
+        let skin = surface.mode == .hub ? hubSkin : surface.mode == .quick ? menuSkin : isLevel ? .ink : notchSkin
+        let musicHeight = max(30, surface.screenInset) + 4
         ZStack(alignment: .top) {
             if surface.mode == .idle {
-                Color.black.opacity(0.001)
-                    .contentShape(Rectangle())
-                    .onTapGesture { surface.open(.now) }
-                    .onHover { hovering = $0 }
-                    .task(id: hovering) {
-                        guard expandOnHover && hovering else { return }
-                        try? await Task.sleep(for: .milliseconds(450))
-                        if !Task.isCancelled && hovering { surface.open(.now) }
+                Group {
+                    if let active, showMusic {
+                        MusicNotch(player: active, skin: notchSkin, indicator: indicator, gap: surface.cameraWidth)
+                            .frame(height: musicHeight)
+                    } else {
+                        Color.black.opacity(0.001)
+                            .contentShape(Rectangle())
+                            .onTapGesture { surface.open(.now) }
+                            .accessibilityLabel("Открыть Notch")
                     }
-                    .accessibilityLabel("Открыть Notch")
+                }
+                .onHover { hovering = $0 }
+                .onDisappear { hovering = false }
+                .task(id: hovering) {
+                    guard expandOnHover && hovering else { return }
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Task.isCancelled, hovering, surface.mode == .idle else { return }
+                    if showMusic { surface.transition(.mini) } else { surface.open(.now) }
+                }
             } else {
                 VStack(spacing: 0) {
-                    Color.clear.frame(height: surface.screenInset)
+                    if surface.mode == .hub, showMusic, let active, surface.screenInset >= 26 {
+                        MusicNotch(player: active, skin: notchSkin, indicator: indicator, gap: surface.cameraWidth)
+                            .frame(height: surface.screenInset)
+                    } else if surface.mode == .mini, showMusic, let active {
+                        MusicNotch(player: active, skin: notchSkin, indicator: indicator, gap: surface.cameraWidth)
+                            .frame(height: musicHeight)
+                    } else {
+                        Color.clear.frame(height: surface.screenInset)
+                    }
                     switch surface.mode {
                     case .idle: EmptyView()
+                    case .quick: QuickMenu(skin: menuSkin)
+                    case .mini:
+                        if showMusic, let active {
+                            MiniPlayer(player: active, skin: notchSkin).id(TrackIdentity(active))
+                        }
                     case .card(let event):
                         Group {
                             if let active, event.track == TrackIdentity(active) {
@@ -60,7 +90,7 @@ struct NotchRoot: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(.black, in: UnevenRoundedRectangle(topLeadingRadius: topRadius, bottomLeadingRadius: 26, bottomTrailingRadius: 26, topTrailingRadius: topRadius))
+                .panelSkin(skin, attached: surface.mode != .quick && (!isLevel || position == .notch))
                 .overlay(alignment: .top) {
                     if dragTarget { RoundedRectangle(cornerRadius: 23).strokeBorder(.mint, lineWidth: 2).allowsHitTesting(false) }
                 }
@@ -68,15 +98,16 @@ struct NotchRoot: View {
             }
         }
         .animation(reduce ? nil : (isLevel ? hudMotion.animation : .snappy(duration: 0.18)), value: surface.mode)
+        .onChange(of: showMusic ? indicator.shoulder : 0, initial: true) { _, width in
+            surface.musicShoulder = width
+            if width == 0 && surface.mode == .mini { surface.dismiss() }
+        }
         .onChange(of: playing, initial: true) {
             guard let playing, let active else { return }
             surface.receive(.init(symbol: "play.rectangle", title: active.title, detail: active.displayArtist,
                                   section: .now, priority: 4, source: "media.track", track: playing))
         }
-        .preferredColorScheme(.dark)
-        .environment(\.colorScheme, .dark)
-        .foregroundStyle(.white)
-        .tint(.mint)
+        .preferredColorScheme(skin.scheme)
         .onDrop(of: [.fileURL, .url, .image, .text], isTargeted: $dragTarget) { providers in
             guard hub.shelf.accept(providers) else { return false }
             surface.open(.files)
@@ -103,39 +134,50 @@ struct ActivityRow: View {
 
 struct WorkspaceView: View {
     @Environment(Hub.self) private var hub
+    @AppStorage("style.hub") private var skin = Skin.ink
+
     var body: some View {
-        let surface = hub.surface
-        VStack(spacing: 0) {
-            HStack(spacing: 3) {
-                ForEach(SectionID.allCases) { page in
-                    let selected = page == surface.section
-                    Button { surface.open(page) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: page.symbol)
-                            if selected { Text(page.rawValue).fontWeight(.medium) }
-                        }
-                        .lineLimit(1)
-                        .frame(minWidth: 24, minHeight: 27)
-                        .padding(.horizontal, 6)
-                        .background(selected ? Color.mint.opacity(0.16) : .clear, in: Capsule())
-                        .foregroundStyle(selected ? Color.mint : Color.white.opacity(0.7))
-                    }.help(page.rawValue).accessibilityLabel(page.rawValue)
+        let layout = skin == .orbit ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            if !skin.bottom { navigation; Divider() }
+            VStack(spacing: 0) {
+                ScrollView {
+                    pageContent.frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 12).padding(.bottom, 16)
+                }.scrollIndicators(.never).id(surface.section)
+                if let hud = surface.inlineHUD {
+                    LevelRow(hud: hud).padding(.vertical, 10)
+                } else if let banner = surface.banner {
+                    Text(banner).font(.caption).lineLimit(2).foregroundStyle(skin.accent).padding(.bottom, 8)
                 }
-                Spacer(minLength: 0)
-                Button { surface.dismiss() } label: { Image(systemName: "xmark").frame(width: 24, height: 26) }
-                    .help("Закрыть").accessibilityLabel("Закрыть")
-            }.buttonStyle(.plain).padding(.vertical, 10)
-            Divider()
-            ScrollView {
-                pageContent.frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 12).padding(.bottom, 16)
-            }.scrollIndicators(.never).id(surface.section)
-            if let hud = surface.inlineHUD {
-                LevelRow(hud: hud).padding(.vertical, 10)
-            } else if let banner = surface.banner {
-                Text(banner).font(.caption).lineLimit(2).foregroundStyle(.mint).padding(.bottom, 8)
             }
+            if skin.bottom { Divider(); navigation }
         }.padding(.horizontal, 20)
+    }
+
+    private var surface: Surface { hub.surface }
+
+    private var navigation: some View {
+        let layout = skin == .orbit ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 3))
+        return layout {
+            ForEach(SectionID.allCases) { page in
+                let selected = page == surface.section
+                Button { surface.open(page) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: page.symbol)
+                        if selected && skin != .orbit { Text(page.rawValue).fontWeight(.medium) }
+                    }
+                    .lineLimit(1)
+                    .frame(minWidth: 24, minHeight: 27)
+                    .padding(.horizontal, 6)
+                    .background(selected ? skin.accent.opacity(0.16) : .clear, in: Capsule())
+                    .foregroundStyle(selected ? skin.accent : skin.text.opacity(0.7))
+                }.help(page.rawValue).accessibilityLabel(page.rawValue)
+            }
+            Spacer(minLength: 0)
+            Button { surface.dismiss() } label: { Image(systemName: "xmark").frame(width: 24, height: 26) }
+                .help("Закрыть").accessibilityLabel("Закрыть")
+        }.buttonStyle(.plain).padding(.vertical, 10)
     }
 
     @ViewBuilder private var pageContent: some View {
@@ -149,7 +191,7 @@ struct WorkspaceView: View {
                     Label("Перетащите файлы на полку", systemImage: "tray.and.arrow.down")
                         .font(.callout).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 42)
-                        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                        .background(skin.text.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
                 }.buttonStyle(.plain)
             }
         case .files: ShelfView()

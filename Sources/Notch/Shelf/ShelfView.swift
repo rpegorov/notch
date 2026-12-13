@@ -30,7 +30,7 @@ struct ShelfView: View {
     private var header: some View {
         HStack(spacing: 7) {
             Image(systemName: "tray.full.fill")
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             Text("Полка").font(.headline)
             if !hub.shelf.items.isEmpty {
                 Text("\(hub.shelf.items.count)")
@@ -40,7 +40,7 @@ struct ShelfView: View {
             Spacer(minLength: 0)
             if hub.shelf.selectedIDs.count > 1 {
                 Label("Перетащить (\(hub.shelf.selectedIDs.count))", systemImage: "hand.draw")
-                    .font(.caption).foregroundStyle(.mint).padding(5)
+                    .font(.caption).foregroundStyle(Color.accentColor).padding(5)
                     .overlay { SelectionDrag(items: hub.shelf.items.filter { hub.shelf.isSelected($0.id) }) }
             }
             if !hub.shelf.items.isEmpty {
@@ -62,7 +62,7 @@ struct ShelfView: View {
         VStack(spacing: 6) {
             Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
                 .font(.system(size: 26))
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             Text("Перетащите файлы на полку")
                 .font(.callout)
                 .fontWeight(.medium)
@@ -72,12 +72,12 @@ struct ShelfView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 150)
         .background(
-            targeted ? Color.mint.opacity(0.12) : Color.white.opacity(0.04),
+            targeted ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04),
             in: RoundedRectangle(cornerRadius: 14)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(targeted ? Color.mint : Color.white.opacity(0.08), lineWidth: 1)
+                .strokeBorder(targeted ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: 1)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -98,7 +98,7 @@ struct ShelfView: View {
         .overlay {
             if targeted {
                 RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(.mint, lineWidth: 1.5)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
                     .allowsHitTesting(false)
             }
         }
@@ -204,8 +204,8 @@ struct ShelfView: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
-            .foregroundStyle(enabled ? Color.white.opacity(0.85) : Color.white.opacity(0.3))
-            .background(enabled ? Color.white.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+            .foregroundStyle(enabled ? Color.primary.opacity(0.85) : Color.primary.opacity(0.3))
+            .background(enabled ? Color.primary.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
         }
         .disabled(!enabled)
@@ -226,7 +226,7 @@ struct ShelfRowView: View {
                 Text(item.title)
                     .font(.callout)
                     .lineLimit(1)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.primary)
                 HStack(spacing: 5) {
                     Text(item.kind.title)
                         .font(.caption2)
@@ -234,7 +234,7 @@ struct ShelfRowView: View {
                     if item.isManagedCache {
                         Text("копия")
                             .font(.caption2)
-                            .foregroundStyle(.mint.opacity(0.7))
+                            .foregroundStyle(Color.accentColor.opacity(0.7))
                     }
                     if !item.existsOnDisk {
                         Label("нет файла", systemImage: "exclamationmark.triangle.fill")
@@ -247,19 +247,19 @@ struct ShelfRowView: View {
             if item.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.caption2)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                     .accessibilityLabel("Закреплено")
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
-            selected ? Color.mint.opacity(0.18) : Color.white.opacity(0.04),
+            selected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.04),
             in: RoundedRectangle(cornerRadius: 9)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(selected ? Color.mint.opacity(0.75) : Color.clear, lineWidth: 1)
+                .strokeBorder(selected ? Color.accentColor.opacity(0.75) : Color.clear, lineWidth: 1)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

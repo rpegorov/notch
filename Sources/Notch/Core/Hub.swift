@@ -14,8 +14,13 @@ import Observation
     @ObservationIgnored lazy var bridge = MediaBridge(store: external)
     @ObservationIgnored lazy var upcoming = Upcoming(agenda: agenda, surface: surface)
     let updates = Updates()
-    let surface = Surface()
-    let menuBar = MenuBarPreference()
+    let surface: Surface
+    let menuBar: MenuBarPreference
+
+    init(defaults: UserDefaults = .standard) {
+        surface = Surface(defaults: defaults)
+        menuBar = MenuBarPreference(defaults: defaults)
+    }
     var shortcutAvailable = false
     var isOpen = false
 

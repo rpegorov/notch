@@ -63,13 +63,14 @@ struct MediaView: View {
 }
 
 private struct MediaOptInRow: View {
+    @AppStorage("style.hub") private var skin = Skin.ink
     let enable: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "lock.shield")
                 .font(.title3)
-                .foregroundStyle(.mint)
+                .foregroundStyle(skin.accent)
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -85,13 +86,14 @@ private struct MediaOptInRow: View {
 
             Button("Подключить", action: enable)
                 .buttonStyle(.borderedProminent)
-                .tint(.mint)
+                .tint(skin.accent)
                 .controlSize(.small)
         }
     }
 }
 
 private struct MediaSourceStrip: View {
+    @AppStorage("style.hub") private var skin = Skin.ink
     let players: [UnifiedPlayer]
     let activeID: String?
     let pinnedID: String?
@@ -107,21 +109,21 @@ private struct MediaSourceStrip: View {
                         HStack(spacing: 5) {
                             Image(systemName: player.isPlaying ? "waveform" : player.source.symbol)
                                 .font(.caption2)
-                                .foregroundStyle(player.isPlaying ? Color.mint : Color.white.opacity(0.55))
+                                .foregroundStyle(player.isPlaying ? skin.accent : skin.text.opacity(0.55))
                             Text(player.name)
                                 .font(.caption)
                                 .lineLimit(1)
                             Image(systemName: pinnedID == player.id ? "pin.fill" : "pin")
                                 .font(.caption2)
-                                .foregroundStyle(pinnedID == player.id ? Color.mint : Color.white.opacity(0.35))
+                                .foregroundStyle(pinnedID == player.id ? skin.accent : skin.text.opacity(0.35))
                         }
                         .padding(.horizontal, 9)
                         .frame(height: 26)
                         .background(
-                            player.id == activeID ? Color.mint.opacity(0.16) : Color.white.opacity(0.06),
+                            player.id == activeID ? skin.accent.opacity(0.16) : skin.text.opacity(0.06),
                             in: Capsule()
                         )
-                        .foregroundStyle(player.id == activeID ? Color.white : Color.white.opacity(0.72))
+                        .foregroundStyle(player.id == activeID ? skin.text : skin.text.opacity(0.72))
                     }
                     .buttonStyle(.plain)
                     .help(pinnedID == player.id ? "Открепить источник" : "Закрепить источник")
@@ -136,12 +138,38 @@ private struct MediaSourceStrip: View {
 }
 
 private struct MediaNowPlaying: View {
+    @AppStorage("style.hub") private var skin = Skin.ink
     let player: UnifiedPlayer
     let artwork: NSImage?
     @Binding var draftSeek: Double?
     let control: (MediaControl) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduce
+
+    @ViewBuilder private var album: some View {
+        if skin == .vinyl {
+            ZStack {
+                Circle().fill(.black)
+                ForEach(0..<6, id: \.self) { i in
+                    Circle().stroke(.white.opacity(0.15), lineWidth: 1).padding(CGFloat(i * 4))
+                }
+                Cover(player: player, artwork: artwork, size: 54).clipShape(Circle())
+            }.frame(width: 108, height: 108)
+        } else {
+            let size: CGFloat = switch skin {
+            case .ink: 54
+            case .paper, .sun: 94
+            case .player: 114
+            default: 74
+            }
+            Cover(player: player, artwork: artwork, size: size)
+                .saturation(skin == .paper ? 0 : 1)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: skin == .sun ? size / 2 : 0,
+                                                  topTrailingRadius: skin == .sun ? size / 2 : 0))
+                .rotationEffect(.degrees(skin == .pop ? -6 : 0))
+                .shadow(color: skin == .neon ? skin.highlight.opacity(0.55) : .clear, radius: 9)
+        }
+    }
 
     private var sliderMaximum: Double { max(player.duration, 0.001) }
 
@@ -152,13 +180,13 @@ private struct MediaNowPlaying: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                Cover(player: player, artwork: artwork, size: 74)
+                album
                     .scaleEffect(player.isPlaying || reduce ? 1 : 0.9)
                     .animation(reduce ? nil : .snappy(duration: 0.24), value: player.isPlaying)
                 VStack(alignment: .leading, spacing: 4) {
                     Label(player.isPlaying ? "Играет" : "Пауза", systemImage: player.isPlaying ? "waveform" : "pause.fill")
-                        .font(.caption.weight(.medium)).foregroundStyle(.mint)
-                    Text(player.hasTrack ? player.title : player.name).font(.title3.bold())
+                        .font(.caption.weight(.medium)).foregroundStyle(skin.accent)
+                    Text(player.hasTrack ? player.title : player.name).font(skin == .pop ? .title.bold() : .title3.bold()).italic(skin == .paper)
                         .help(player.title)
                     Text(player.displayArtist).foregroundStyle(.secondary)
                 }
@@ -184,7 +212,7 @@ private struct MediaNowPlaying: View {
                         draftSeek = nil
                         control(.seek(target))
                     }
-                    .tint(.mint)
+                    .tint(skin.accent)
 
                     HStack {
                         Text(MediaModel.timeText(displayedPosition))
@@ -207,9 +235,9 @@ private struct MediaNowPlaying: View {
                 } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(skin.onAccent)
                         .frame(width: 42, height: 42)
-                        .background(.mint, in: Circle())
+                        .background(skin.accent, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .help(player.isPlaying ? "Пауза" : "Воспроизвести")
@@ -225,14 +253,14 @@ private struct MediaNowPlaying: View {
         .padding(14)
         .background {
             ZStack {
-                Color.white.opacity(0.055)
-                if let artwork {
+                skin.text.opacity(0.055)
+                if let artwork, !skin.light && skin != .ink {
                     Image(nsImage: artwork).resizable().scaledToFill()
                         .blur(radius: 32).opacity(0.25).accessibilityHidden(true)
                 } else {
-                    LinearGradient(colors: [.mint.opacity(0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [skin.accent.opacity(0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
-            }.clipShape(RoundedRectangle(cornerRadius: 18))
+            }.clipShape(RoundedRectangle(cornerRadius: min(skin.radius, 18)))
         }
         .animation(reduce ? nil : .easeOut(duration: 0.22), value: TrackIdentity(player))
     }
@@ -249,7 +277,7 @@ private struct MediaNowPlaying: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(skin.text.opacity(0.85))
         .help(label)
         .accessibilityLabel(label)
     }

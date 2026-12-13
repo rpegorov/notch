@@ -21,7 +21,7 @@ struct DayView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .tint(.mint)
+            .tint(Color.accentColor)
 
             switch tab {
             case .plan:
@@ -33,7 +33,7 @@ struct DayView: View {
         .onAppear { model.refreshConnections() }
         .frame(maxWidth: 456, alignment: .leading)
         .frame(maxHeight: 390, alignment: .top)
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
     }
 }
 
@@ -84,7 +84,7 @@ private struct DayPlanSection: View {
                 eventForm
             }
 
-            Divider().overlay(.white.opacity(0.12))
+            Divider().overlay(Color.primary.opacity(0.12))
 
             reminderHeader
             reminderList
@@ -106,7 +106,7 @@ private struct DayPlanSection: View {
             if model.needsCalendarAccess {
                 Image(systemName: "calendar.badge.plus")
                     .font(.callout)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                 Text("Календарь не подключён")
                     .font(.callout)
                 Spacer(minLength: 6)
@@ -120,7 +120,7 @@ private struct DayPlanSection: View {
                         Task { await model.connectCalendars() }
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.mint)
+                    .tint(Color.accentColor)
                     .controlSize(.mini)
                 }
             } else {
@@ -149,7 +149,7 @@ private struct DayPlanSection: View {
                         .font(.caption)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             }
         }
     }
@@ -242,7 +242,7 @@ private struct DayPlanSection: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.mint)
+                .tint(Color.accentColor)
                 .controlSize(.mini)
                 .disabled(
                     eventTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -257,14 +257,14 @@ private struct DayPlanSection: View {
             }
         }
         .padding(8)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 
     @ViewBuilder private var reminderHeader: some View {
         HStack(spacing: 8) {
             Image(systemName: "checklist")
                 .font(.callout)
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             Text("Напоминания")
                 .font(.callout.weight(.medium))
             Spacer(minLength: 6)
@@ -280,7 +280,7 @@ private struct DayPlanSection: View {
                         Task { await model.connectReminders() }
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.mint)
+                    .tint(Color.accentColor)
                     .controlSize(.mini)
                 }
             } else {
@@ -303,7 +303,7 @@ private struct DayPlanSection: View {
                         .font(.caption)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             }
         }
     }
@@ -384,7 +384,7 @@ private struct DayPlanSection: View {
                     Task { await model.createReminder(title: title, due: due, listID: listID) }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.mint)
+                .tint(Color.accentColor)
                 .controlSize(.mini)
                 .disabled(
                     reminderTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -400,7 +400,7 @@ private struct DayPlanSection: View {
             }
         }
         .padding(8)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -411,7 +411,7 @@ private struct DayEventRow: View {
     let join: () -> Void
 
     private var accent: Color {
-        guard let color = event.color else { return .mint }
+        guard let color = event.color else { return Color.accentColor }
         return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
@@ -436,7 +436,7 @@ private struct DayEventRow: View {
             if event.meetingURL != nil {
                 Button("Войти", action: join)
                     .buttonStyle(.borderedProminent)
-                    .tint(.mint)
+                    .tint(Color.accentColor)
                     .controlSize(.mini)
                     .help("Открыть ссылку встречи")
                     .accessibilityLabel("Войти во встречу \(event.title)")
@@ -456,7 +456,7 @@ private struct DayReminderRow: View {
             Button(action: complete) {
                 Image(systemName: "circle")
                     .font(.callout)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
             }
@@ -518,11 +518,11 @@ private struct DayFocusSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             pomodoro
-            Divider().overlay(.white.opacity(0.12))
+            Divider().overlay(Color.primary.opacity(0.12))
             timers
-            Divider().overlay(.white.opacity(0.12))
+            Divider().overlay(Color.primary.opacity(0.12))
             stopwatch
-            Divider().overlay(.white.opacity(0.12))
+            Divider().overlay(Color.primary.opacity(0.12))
             history
         }
     }
@@ -534,7 +534,7 @@ private struct DayFocusSection: View {
             HStack(spacing: 8) {
                 Image(systemName: model.pomodoro.phase.symbol)
                     .font(.callout)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                 Text(model.pomodoro.phase.title)
                     .font(.callout.weight(.semibold))
 
@@ -549,11 +549,11 @@ private struct DayFocusSection: View {
                 Text(AgendaFormat.countdown(model.pomodoroRemaining))
                     .font(.system(.title3, design: .rounded).monospacedDigit())
                     .fontWeight(.semibold)
-                    .foregroundStyle(model.pomodoro.isRunning ? .mint : .white)
+                    .foregroundStyle(model.pomodoro.isRunning ? Color.accentColor : Color.primary)
             }
 
             ProgressView(value: pomodoroProgress)
-                .tint(.mint)
+                .tint(Color.accentColor)
                 .controlSize(.small)
 
             HStack(spacing: 10) {
@@ -566,9 +566,9 @@ private struct DayFocusSection: View {
                 } label: {
                     Image(systemName: model.pomodoro.isRunning ? "pause.fill" : "play.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.mint)
+                        .foregroundStyle(Color.accentColor)
                         .frame(width: 28, height: 28)
-                        .background(.mint.opacity(0.16), in: Circle())
+                        .background(Color.accentColor.opacity(0.16), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .help(model.pomodoro.isRunning ? "Пауза" : "Запустить фокус")
@@ -583,7 +583,7 @@ private struct DayFocusSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color.primary.opacity(0.8))
                 .help("Пропустить фазу")
                 .accessibilityLabel("Пропустить фазу")
 
@@ -596,7 +596,7 @@ private struct DayFocusSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color.primary.opacity(0.8))
                 .help("Сбросить помодоро")
                 .accessibilityLabel("Сбросить помодоро")
 
@@ -611,7 +611,7 @@ private struct DayFocusSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color.primary.opacity(0.8))
                 .help("Длительности")
                 .accessibilityLabel("Настроить длительности")
                 .popover(isPresented: $showPomodoroSettings, arrowEdge: .bottom) {
@@ -691,7 +691,7 @@ private struct DayFocusSection: View {
             HStack(spacing: 8) {
                 Image(systemName: "hourglass")
                     .font(.callout)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                 Text("Таймеры")
                     .font(.callout.weight(.medium))
                 Spacer(minLength: 6)
@@ -702,7 +702,7 @@ private struct DayFocusSection: View {
                         .font(.caption)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.mint)
+                .foregroundStyle(Color.accentColor)
             }
 
             HStack(spacing: 6) {
@@ -714,7 +714,7 @@ private struct DayFocusSection: View {
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .background(.white.opacity(0.06), in: Capsule())
+                    .background(Color.primary.opacity(0.06), in: Capsule())
                     .help("Запустить таймер на \(minutes) минут")
                 }
                 Spacer(minLength: 0)
@@ -740,11 +740,11 @@ private struct DayFocusSection: View {
                         showCustomTimer = false
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.mint)
+                    .tint(Color.accentColor)
                     .controlSize(.mini)
                 }
                 .padding(8)
-                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
             }
 
             if model.timers.isEmpty {
@@ -777,7 +777,7 @@ private struct DayFocusSection: View {
             HStack(spacing: 8) {
                 Image(systemName: "stopwatch")
                     .font(.callout)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
 
                 Text(AgendaFormat.time(model.stopwatchElapsed))
                     .font(.system(.body, design: .rounded).monospacedDigit())
@@ -795,8 +795,8 @@ private struct DayFocusSection: View {
                     Image(systemName: model.stopwatch.isRunning ? "pause.fill" : "play.fill")
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: 24, height: 24)
-                        .background(.mint.opacity(0.16), in: Circle())
-                        .foregroundStyle(.mint)
+                        .background(Color.accentColor.opacity(0.16), in: Circle())
+                        .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
                 .help(model.stopwatch.isRunning ? "Пауза" : "Запустить секундомер")
@@ -818,7 +818,7 @@ private struct DayFocusSection: View {
                             .font(.caption2.monospacedDigit())
                             .padding(.horizontal, 7)
                             .frame(height: 20)
-                            .background(.white.opacity(0.06), in: Capsule())
+                            .background(Color.primary.opacity(0.06), in: Capsule())
                     }
                     Spacer(minLength: 0)
                 }
@@ -842,7 +842,7 @@ private struct DayFocusSection: View {
             HStack(spacing: 8) {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.callout)
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(Color.accentColor)
                 Text("История")
                     .font(.callout.weight(.medium))
                 Spacer(minLength: 6)
@@ -861,7 +861,7 @@ private struct DayFocusSection: View {
                     HStack(spacing: 6) {
                         Image(systemName: entry.kind.symbol)
                             .font(.caption2)
-                            .foregroundStyle(.mint)
+                            .foregroundStyle(Color.accentColor)
                             .frame(width: 14)
                         Text(entry.title)
                             .font(.caption)
@@ -891,7 +891,7 @@ private struct DayTimerRow: View {
         HStack(spacing: 8) {
             Image(systemName: timer.isRunning ? "timer" : "pause.circle")
                 .font(.caption)
-                .foregroundStyle(timer.isRunning ? .mint : .secondary)
+                .foregroundStyle(timer.isRunning ? Color.accentColor : .secondary)
 
             Text(timer.label)
                 .font(.callout)
@@ -901,7 +901,7 @@ private struct DayTimerRow: View {
 
             Text(AgendaFormat.countdown(remaining))
                 .font(.callout.monospacedDigit())
-                .foregroundStyle(remaining < 60 ? .orange : .white)
+                .foregroundStyle(remaining < 60 ? .orange : Color.primary)
 
             Button(action: toggle) {
                 Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
@@ -920,7 +920,7 @@ private struct DayTimerRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.7))
+            .foregroundStyle(Color.primary.opacity(0.7))
             .help("Отменить таймер")
             .accessibilityLabel("Отменить таймер \(timer.label)")
         }

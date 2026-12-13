@@ -8,7 +8,10 @@ import AppKit
     private var window: NotchPanel { controller.panel }
     private var sequence = 0
 
-    init(hub: Hub) {
+    private let defaults: UserDefaults
+
+    init(hub: Hub, defaults: UserDefaults) {
+        self.defaults = defaults
         self.hub = hub
         self.controller = PanelController(hub: hub, offscreen: true)
     }
@@ -75,7 +78,7 @@ import AppKit
         hub.surface.open(.settings)
         settle()
         click(x: 268, fromTop: hub.surface.screenInset + 98)
-        check(!hub.menuBar.visible && !MenuBarPreference().visible, "menu icon did not stay hidden")
+        check(!hub.menuBar.visible && !MenuBarPreference(defaults: defaults).visible, "menu icon did not stay hidden")
         controller.close()
         settle()
         click(x: window.frame.width / 2, fromTop: window.frame.height / 2)
@@ -83,8 +86,32 @@ import AppKit
         hub.surface.open(.settings)
         settle()
         click(x: 268, fromTop: hub.surface.screenInset + 98)
-        check(hub.menuBar.visible && MenuBarPreference().visible, "menu icon did not return")
+        check(hub.menuBar.visible && MenuBarPreference(defaults: defaults).visible, "menu icon did not return")
         print("Menu icon preference, notch access and restoration OK")
+        controller.close()
+        settle()
+        check(window.frame.width == hub.surface.cameraWidth + 96, "missing music shoulders")
+        paused = false
+        click(x: window.frame.width - 24, fromTop: 16)
+        check(paused, "music shoulder did not send pause")
+        click(x: 24, fromTop: 16)
+        check(hub.surface.mode == .mini, "artwork did not expand the mini player")
+        click(x: window.frame.width / 2, fromTop: 16)
+        check(hub.surface.mode == .hub && hub.surface.section == .now, "mini player did not open Hub")
+        paused = false
+        if hub.surface.screenInset >= 26 {
+            click(x: window.frame.width / 2 + hub.surface.cameraWidth / 2 + 24, fromTop: 16)
+            check(paused, "Hub music shoulder did not send pause")
+        }
+        hub.surface.transition(.quick)
+        settle()
+        click(x: 70, fromTop: 66)
+        check(hub.surface.mode == .hub && hub.surface.section == .now, "quick menu did not open Hub")
+        hub.surface.privateMode = true
+        controller.close()
+        settle()
+        check(window.frame.width == hub.surface.cameraWidth, "private mode exposed music")
+        print("Music shoulders, mini player, quick menu and privacy OK")
         controller.stop()
         print("Offscreen panel clicks and restored geometry OK")
     }

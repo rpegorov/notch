@@ -7,8 +7,8 @@ settings:
     SWIFT_VERSION: "6.0"
     ARCHS: arm64
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: "0.1.3"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "5"
     NOTCH_MEDIA_GROUP: "$(DEVELOPMENT_TEAM).org.rpegorov.notch.media"
 packages:
   Sparkle:

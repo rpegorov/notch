@@ -24,7 +24,7 @@ open dist/Notch.app
 
 The check script uses Python 3.9 or later. Run `Scripts/package-dmg` for a local disk image. SwiftPM supports `swift test -j 2` and standalone development. Use the Xcode build for the app's permission descriptions, Safari extension and update framework.
 
-Click the display cutout or the menu bar icon, or press **Option-Command-N**. Press Escape to dismiss. Hide or restore the menu bar icon in Settings. The cutout and shortcut remain available. Calendar and reminder connections and alerts are saved independently, along with the selected calendars and lists. Drag an item toward the middle of the top edge to show the shelf. Hover-to-open is off by default.
+Click the display cutout or press **Option-Command-N** to open Hub. The menu bar icon opens a quick menu by default. Choose independent styles for the cutout, Hub and menu in **Настройки → Оформление**. Click the album cover to expand the mini player, drag the waveform to seek, or click the right indicator to toggle playback. The waveform is decorative and uses no audio capture. Press Escape to dismiss. Hide or restore the menu bar icon in Settings. The cutout and shortcut remain available. Calendar and reminder connections and alerts are saved independently, along with the selected calendars and lists. Drag an item toward the middle of the top edge to show the shelf. Hover-to-open is off by default.
 
 ## Features
 
@@ -39,7 +39,7 @@ Click the display cutout or the menu bar icon, or press **Option-Command-N**. Pr
 | Capture | Recover a draft, search, create or append notes, inspect recent unread mail | Drafta MCP, or Apple Notes and Mail with Automation |
 | Inbox | In-memory cards, source filtering, snooze and delivery rules | Optional Accessibility access for visible system banners |
 
-See [integration setup](Integrations/README.md), [validation and manual checks](Tests/README.md) and the [interactive design comparison](Design/Notch.html) (download and open locally).
+See [integration setup](Integrations/README.md), [validation and manual checks](Tests/README.md) and the [theme studio](Design/Studio.html) ([themes](Design/Studio.png), [music controls](Design/Music.png)) and [original design comparison](Design/Notch.html) (download and open locally).
 
 ## Boundaries and privacy
 

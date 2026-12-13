@@ -59,7 +59,7 @@ struct ActivityQueue {
 }
 
 @MainActor @Observable final class Surface {
-    enum Mode: Equatable { case idle, card(Activity), hub, drop }
+    enum Mode: Equatable { case idle, card(Activity), hub, drop, mini, quick }
     var mode = Mode.idle
     var section = SectionID.now
     var history = ActivityQueue()
@@ -68,12 +68,21 @@ struct ActivityQueue {
         let value = UserDefaults.standard.double(forKey: "hud.duration")
         return (0.6...3).contains(value) ? value : 1.2
     }
+    var cameraWidth: CGFloat = 84
+    var musicShoulder: CGFloat = 0 {
+        didSet { if oldValue != musicShoulder && (mode == .idle || mode == .mini) { change(mode) } }
+    }
     var screenInset: CGFloat = 0
     var quiet = UserDefaults.standard.bool(forKey: "quiet") {
         didSet { UserDefaults.standard.set(quiet, forKey: "quiet") }
     }
-    var privateMode = UserDefaults.standard.bool(forKey: "privacy") {
-        didSet { UserDefaults.standard.set(privateMode, forKey: "privacy") }
+    private let privacyDefaults: UserDefaults
+    init(defaults: UserDefaults = .standard) {
+        privacyDefaults = defaults
+        privateMode = defaults.bool(forKey: "privacy")
+    }
+    var privateMode: Bool {
+        didSet { privacyDefaults.set(privateMode, forKey: "privacy") }
     }
     var suspended = false
     var hideSecondary: () -> Bool = { false }
@@ -127,9 +136,14 @@ struct ActivityQueue {
         history.clear()
     }
 
+    private var isCard: Bool {
+        if case .card = mode { return true }
+        return false
+    }
+
     func receive(_ item: Activity) {
         guard !privateMode, !suspended, rules[item.channel] != .off else { return }
-        let allowed = rules[item.channel] == .card && mode != .hub && mode != .drop && (item.priority <= 2 || (!quiet && !hideSecondary()))
+        let allowed = rules[item.channel] == .card && (mode == .idle || isCard) && (item.priority <= 2 || (!quiet && !hideSecondary()))
         if mode == .hub, rules[item.channel] == .card, let hud = item.hud {
             inlineHUD = hud
             levelExpiry?.cancel()

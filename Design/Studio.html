@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notch — Студия оформления</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141519;color:#fafafa;font:14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:1520px;margin:auto;padding:22px 3vw}
+header,.row,nav,.bar,.modes,.tabs,.deck,footer,.player,.transport,.meter,.brand,.event,.setting,.colors{display:flex;align-items:center;gap:10px}
+header,footer,.between,.bar{justify-content:space-between}
+header,footer,.modes,.deck{flex-wrap:wrap}
+.brand{font-size:21px;letter-spacing:-.7px;font-weight:700}
+.logo{width:36px;height:24px;background:white;border-radius:7px;display:flex;justify-content:center}
+.logo:before{content:'';width:18px;height:8px;background:#141519;border-radius:0 0 5px 5px}
+button,a{color:inherit;font:inherit;cursor:pointer;background:none;border:none;padding:0;text-decoration:none}
+button:hover,a:hover{filter:brightness(1.13);background-color:#89899725}
+:focus-visible{outline:3px solid #528cff;outline-offset:2px}
+.modes,.deck{background:#23252b;padding:4px;border-radius:13px;gap:2px}
+.modes button,.deck button,header>button{padding:8px 13px;border-radius:10px;color:#c4c6d0;font-weight:500}
+header>button{border:1px solid #494b52}
+header [aria-pressed=true],.deck [aria-pressed=true]{background:#fafafa;color:#17181b}
+#screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,478px),1fr));gap:14px;margin:20px 0}
+.screen{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;background:#727c99;height:clamp(462px,56vh,650px);container-type:inline-size}
+.wall{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.bar{height:32px;padding:0 16px;background:#16243544;font-size:13px;color:white}
+.bar button{width:36px;height:28px;display:grid;place-items:center}
+.bar button:hover{background:#ffffff35;border-radius:6px}
+.scene{position:absolute;top:0;left:50%;width:520px;transform-origin:top center;transform:translateX(-50%) scale(var(--scale,1));display:grid;justify-items:center;pointer-events:none}
+.scene>*{pointer-events:auto}
+.camera{width:184px;height:32px;border-radius:0 0 14px 14px;background:#000;position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:3}
+.camera:after{content:'';display:block;margin:11px auto;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#203550,#070810 65%);border:1px solid #111}
+.info{position:absolute;bottom:0;left:0;right:0;padding:48px 24px 20px;background:linear-gradient(transparent,#0b102acd);z-index:-1;color:white}
+.info b{font-size:24px;letter-spacing:-.7px}
+.info p{margin:5px 0 0;line-height:1.4}
+#themes{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin:14px 0 20px}
+.choice{text-align:left;border:1px solid #363740;background:#202126;border-radius:14px;overflow:hidden}
+.choice[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 1px white}
+.choice span{display:flex;padding:10px;justify-content:space-between;font-weight:550}
+.choice svg{width:100%;display:block}
+footer{color:#b6b8c4;font-size:13px}
+footer a{text-decoration:underline}
+.skin{background:var(--bg);color:var(--ink);font-family:var(--font);--tint:color-mix(in srgb,var(--ink) 9%,transparent);--muted:color-mix(in srgb,var(--ink) 74%,transparent);border-radius:var(--r);box-shadow:0 16px 46px #05102c44;backdrop-filter:blur(25px)}
+.skin button:hover{background-color:var(--tint)}
+.skin svg,.bar svg{width:18px;height:18px;vertical-align:middle;flex-shrink:0}
+.pulse{display:flex;align-items:center;gap:2px;height:21px;color:var(--a)}
+.pulse i{height:var(--h);width:3px;border-radius:4px;background:currentColor}
+.hub,.menu,.event,.drop,.prefs{padding:16px;width:462px;margin-top:5px}
+.hub{display:grid;gap:14px}
+.tabs{gap:2px}
+.tabs button,.item,.setting,.action{border-radius:min(12px,var(--r));padding:9px 11px}
+.tabs button{flex:auto;font-weight:550;color:var(--muted)}
+.skin .tabs [aria-pressed=true],.skin .action{background:var(--a);color:var(--on)}
+.skin .action:hover{opacity:.85}
+.player{gap:14px}
+.cover{width:68px;aspect-ratio:1;border-radius:min(14px,var(--r));overflow:hidden;flex-shrink:0}
+.cover svg{width:100%;height:100%}
+.title{font-size:21px;letter-spacing:-.6px;line-height:1.1}
+small{display:block;color:var(--muted);margin-top:5px;font-size:13px}
+.grow{flex:1}
+.transport{gap:4px}
+.transport button,.circle{width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
+.transport .action{width:44px;height:44px}
+.meter{gap:12px;font-size:13px}
+output{width:37px;text-align:right;font-variant-numeric:tabular-nums}
+input{min-width:0;flex:1;cursor:pointer;appearance:none;background:linear-gradient(to right,var(--a) var(--v),var(--tint) var(--v));height:7px;border-radius:12px;margin:9px 0}
+input::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:var(--a)}
+.mix,.page,.list{display:grid;gap:9px}
+.controls{display:grid;gap:12px}
+.item,.setting{display:flex;text-align:left;align-items:center;gap:12px;width:100%;background:var(--tint)}
+.item svg,.setting svg,.meter svg{color:var(--a)}
+.menu{width:275px;display:grid;gap:4px;padding:10px;justify-self:end;margin-right:16px}
+.menu .item{background:transparent}
+.menu .item:hover{background:var(--tint)}
+.menu strong,.prefs strong{font-size:18px;padding:7px}
+.camera:hover{background:black}
+.scene:has(.menu){width:100%}
+.scene .menu{transform-origin:top right;margin-right:clamp(10px,6vw,80px)}
+.pop .menu,.mist .menu,.orbit .menu{width:328px;grid-template-columns:1fr 1fr;gap:8px}
+.menu strong,.menu .meter,.menu .item:last-child{grid-column:1/-1}
+:is(.pop,.mist,.orbit) .menu .item:not(:last-child){display:grid;grid-template-columns:1fr auto;background:var(--tint)}
+:is(.pop,.mist,.orbit) .menu .item:not(:last-child) span{grid-row:2;grid-column:1/-1}
+.pop .menu .item:first-of-type{background:#ffdd58}
+.pop .menu .item:nth-of-type(2){background:var(--b)}
+.vinyl .menu strong,.paper .menu strong{font-style:italic;font-size:27px}
+.paper .menu .item{border-top:1px solid var(--ink)}
+.neon .menu strong{color:var(--a)}
+.sun .menu{background:linear-gradient(145deg,#fff1c7,#ffb498 55%,#e3acff)}
+.event,.drop{width:350px;text-align:left}
+.event .cover{width:44px}
+.drop{text-align:center;border:2px dashed var(--a)}
+.drop svg{width:32px;height:32px;color:var(--a);margin-bottom:9px}
+.prefs{display:grid;gap:10px}
+.swatch{width:23px;height:23px;border-radius:50%;border:2px solid var(--tint)}
+.swatch[aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}
+.toggle{width:36px;height:22px;border-radius:16px;padding:3px;background:var(--tint)}
+.toggle:after{content:'';display:block;width:16px;height:16px;border-radius:50%;background:var(--ink)}
+[aria-pressed=true] .toggle{background:var(--a)}
+[aria-pressed=true] .toggle:after{margin-left:auto;background:var(--on)}
+/* Silhouettes and internal composition */
+.ink .hub,.ink .event{margin:0;box-shadow:none;border-radius:0 0 26px 26px}
+.ink .hub{padding:4px 24px 20px}
+.ink .tabs{order:2;border-top:1px solid var(--tint);padding-top:10px}
+.ink .item{background:none;padding:4px}
+.ink .tabs [aria-pressed=true]{background:var(--tint);color:white}
+.ink .cover{width:48px}
+.mist .skin{border:1px solid #ffffff90}
+.mist .mix,.pop .mix{grid-template-columns:1fr 1fr}
+.mist .meter,.pop .meter{padding:12px;background:var(--tint);border-radius:20px;flex-wrap:wrap}
+.mist input,.pop input{order:3;flex-basis:100%;height:11px;margin:0}
+.mist output,.pop output{margin-left:auto}
+.mist .hub{padding:19px}
+.neon .skin{border:1px solid var(--a);box-shadow:0 0 17px #37fbf977,inset 0 0 22px #392461}
+.neon .pulse,.neon .mix label:last-child svg{color:var(--b);filter:drop-shadow(0 0 4px var(--b))}
+.neon input{height:14px;background:repeating-linear-gradient(90deg,transparent 0 6px,var(--bg) 6px 9px),linear-gradient(90deg,var(--a) var(--v),var(--tint) var(--v))}
+.neon .mix label:last-child{--a:var(--b)}
+.neon .title{text-shadow:0 0 12px var(--b)}
+.pop .skin:not(.islands),.pop .islands button,.pop .action{border:2px solid #170e27;box-shadow:4px 4px #170e27}
+.pop .meter{background:var(--b);border-radius:9px;font-weight:bold}
+.pop .meter:last-child{background:#ffb5d6}
+.pop .meter svg{color:inherit}
+.pop .title{font-weight:950;font-size:30px;letter-spacing:-1.6px}
+.pop .tabs{order:2}
+.pop .cover{transform:rotate(-6deg);border:2px solid}
+.pop .item{background:#ffdd58}
+.pop .tabs [aria-pressed=true]{color:white}
+.vinyl .controls,.paper .controls{grid-template-columns:145px 1fr;align-items:center}
+.vinyl .player,.paper .player{display:contents}
+.vinyl .cover,.paper .cover{grid-row:1/4;width:144px}
+.vinyl .cover{border-radius:50%;background:repeating-radial-gradient(#151218 0 2px,#302935 3px 4px);display:grid;place-items:center;box-shadow:0 3px 12px #0008}
+.vinyl .cover svg{width:53%;height:53%;border-radius:50%}
+.vinyl .title,.paper .title{font-size:28px;font-weight:500}
+.vinyl .tabs{order:2}
+.vinyl .action{border-radius:50%}
+.paper .skin{border-bottom:4px double var(--ink)}
+.paper .hub{width:490px}
+.paper .tabs{border-bottom:1px solid;padding-bottom:9px}
+.paper .item{border-top:1px solid;padding:10px 0 0;background:none}
+.paper .title{font-style:italic;font-size:33px}
+.paper .cover{filter:grayscale(1)}
+.paper .meter{font-family:system-ui}
+.orbit .hub{grid-template-columns:105px 1fr;width:508px}
+.orbit .tabs{flex-direction:column;align-items:stretch;gap:6px;border-right:1px solid var(--tint);padding-right:10px}
+.orbit .tabs button{text-align:left}
+.orbit .cover{width:48px}
+.orbit .title{font-size:17px}
+.orbit .mix{grid-template-columns:1fr 1fr}
+.orbit .meter{display:grid;grid-template-columns:auto 1fr;background:var(--tint);padding:12px;border-radius:14px;gap:3px}
+.orbit .meter output{justify-self:end;font-size:21px;width:auto}
+.orbit input{grid-column:1/-1;width:100%}
+.sun .hub{width:420px;background:linear-gradient(145deg,#fff1c7,#ffb498 55%,#e3acff)}
+.sun .player{display:grid;grid-template-columns:95px 1fr}
+.sun .cover{width:95px;grid-row:span 2;border-radius:50% 50% 12px 12px}
+.sun .title{font-size:29px;letter-spacing:-1.4px}
+.sun .tabs{order:2}
+.sun .item,.sun .setting{background:#ffffff67}
+.sun .mix{padding:10px 15px;background:#ffffff52;border-radius:24px;gap:5px}
+@container (max-width:780px){.optional{display:none}}
+@container (max-width:680px){.bar .row>span,.bar b{display:none}.bar{justify-content:flex-end;padding:0 3px}.info{padding:40px 16px 16px}.info b{font-size:20px}}
+@media(max-width:980px){#themes{grid-template-columns:repeat(4,1fr)}.modes{order:3;width:100%;justify-content:center}.choice svg{max-height:75px}}
+@media(max-width:600px){main{padding:12px}.screen{height:410px}.modes button{font-size:12px;padding:8px}.choice span{padding:7px 4px;font-size:11px}#themes{gap:6px}.deck button{font-size:12px;padding:7px}.brand{font-size:18px}}
+@media(prefers-reduced-motion:no-preference){.scene>.skin:not(.musicHead){animation:appear .2s ease-out;transform-origin:top}@keyframes appear{from{opacity:.5;transform:translateY(-5px) scale(.97)}}}
+#music{margin:14px auto 0;width:fit-content;justify-content:center}
+#music button{padding:6px 10px;font-size:13px}
+.musicHead{position:relative;display:flex;justify-content:space-between;align-items:center;width:298px;height:39px;padding:0 10px;border-radius:0 0 19px 19px}
+.musicHead button{display:flex;align-items:center;justify-content:center;gap:6px;width:40px;height:32px;border-radius:12px}
+.musicHead .cover{width:24px;border-radius:6px;transform:none;filter:none;border:0}
+.musicHead .cover svg{width:100%;height:100%;border-radius:inherit}
+.musicHead .pulse{gap:2px}
+.musicHead time{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.musicHead .rail{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);height:3px;width:186px;border-radius:2px;background:var(--tint);overflow:hidden}
+.rail:after{content:'';display:block;width:var(--progress);height:100%;background:var(--a)}
+.musicHead.ring .cover{border-radius:50%;width:22px}
+.musicHead.ring button:first-child{width:30px;height:30px;margin-left:5px;background:conic-gradient(var(--a) var(--progress),var(--tint) 0);border-radius:50%}
+.musicHead.ring{border-radius:0 0 32px 32px}
+.musicHead.wide{width:362px}
+.musicHead.wide button{width:72px}
+.musicHead.wide .pulse{gap:1.5px}
+.musicHead.wide .pulse i{width:2px}
+.musicHead.islands{background:transparent;box-shadow:none;border:0;backdrop-filter:none;width:324px}
+.musicHead.islands button{background:var(--bg);width:54px;border-radius:20px}
+.musicHead.islands .rail{background:#0009;height:4px;width:154px}
+.musicHead.islands .rail:after{background:var(--b)}
+.neon .musicHead:not(.islands){border-top:none;border-radius:0 0 10px 10px}
+.ink .musicHead.open:not(.islands){width:462px;padding:0 30px;border-radius:0;box-shadow:none}
+.seek{display:flex;align-items:center;gap:9px;font:12px -apple-system,system-ui; font-variant-numeric:tabular-nums;color:var(--muted)}
+.seek input{height:5px;margin:10px 0}
+.seek time{min-width:29px}
+.mini{width:400px;padding:15px;margin-top:4px;display:grid;gap:10px}
+.mini .cover{width:55px}
+.mini .title{font-size:19px}
+.mini .transport{justify-content:center}
+.mini .transport .action{display:grid}
+.mini .row button{font-weight:600;padding:6px 9px;border-radius:10px}
+.mini .row .grow{min-width:0}
+.mini .wave{display:flex;gap:2px;height:36px;align-items:center}
+.wave i{flex:1;background:var(--tint);height:var(--h);border-radius:3px}
+.wave .past{background:var(--a)}
+.mini .seek{position:relative}
+.mini .seek input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
+.mini .seek:focus-within{outline:2px solid var(--a)}
+.mini .seek .wave{flex:1}
+.mini .seek time{position:absolute;top:54px;color:var(--ink)}
+.mini .seek time:last-child{right:0}
+.mini .transport{margin:0 45px}
+.scene:has(.mini){pointer-events:auto}
+.musicHead button>svg{color:var(--a)}
+@media(prefers-reduced-motion:no-preference){
+ .pulse.live i{animation:beat var(--speed) ease-in-out infinite alternate;animation-delay:var(--delay)}
+ @keyframes beat{0%{transform:scaleY(.18)}55%{transform:scaleY(.68)}100%{transform:scaleY(1)}}
+}
+@media(max-width:1100px){header .modes{order:3;width:100%;justify-content:center}}
+</style>
+<main>
+<header><div class="brand"><div class="logo"></div>Notch Studio</div><div class="modes" id="modes"></div><button id="compare">Сравнить</button></header>
+<div id="music" class="deck" aria-label="Оформление музыкальной чёлки"></div>
+<div id="screens"></div>
+<div class="row between" style="flex-wrap:wrap"><div class="deck" id="slots"></div><div class="row" id="wall"></div></div>
+<div id="themes"></div>
+<footer><span>Демо без звука · Обложка открывает плеер, волна ставит на паузу, центр открывает Hub · Esc свернуть</span><a href="Notch.html">Первые три концепции</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const themes=[
+ ['mist','Дымка','Матовое стекло, две капсулы у камеры и крупные ползунки.','#edf5ffdc','#1d2943','#4947ce','#98cfff',30],
+ ['ink','Тушь','Единый чёрный силуэт. Навигация у нижнего края, цвет остаётся на обложке.','#000000','#ffffff','#ffffff','#999999',16],
+ ['neon','Импульс','Скошенные края, подсветка и раздельные шкалы для света и звука.','#110e26','#fbf8ff','#42ffef','#ff65df',6,'Menlo,monospace'],
+ ['pop','Конфетти','Плотные тени, стикеры и яркие блоки для быстрых действий.','#fff9e8','#170e27','#4522bb','#86efd0',12],
+ ['vinyl','Винил','Пластинка занимает треть панели. Управление собрано справа, разделы внизу.','#251c24','#fff3df','#ffbf73','#ec6246',25,'Georgia,serif'],
+ ['paper','Оттиск','Монохромная обложка, тонкие линейки и один красный акцент.','#fffef5','#21211c','#bd2317','#bbbbbb',2,'Georgia,serif'],
+ ['orbit','Орбита','Боковая навигация оставляет место для крупных показаний и двух шкал.','#10272d','#efffff','#92f7be','#69a9ff',19],
+ ['sun','Сорбет','Персиковый градиент, арочная обложка и мягкие скругления.','#ffdbbd','#43183f','#69155a','#ff8ac7',32]
+].map(([id,name,desc,bg,ink,a,b,r,font='inherit'])=>({id,name,desc,bg,ink,a,b,r,font,on:['ink','neon','vinyl','orbit'].includes(id)?'#110e22':'#fff'}))
+const paths={
+ sound:'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
+ light:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+ folder:'M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20',
+ settings:'M2 7h4m6 0h10M2 17h10m6 0h4M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ menu:'M2 5h20v14H2z M8 5v4h8V5',close:'M6 6l12 12M6 18 18 6',
+ day:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+ agent:'M3 4h18v13H9l-6 4zM8 9v3m8-3v3',
+ back:'M5 5v14m14-14L8 12l11 7z',next:'M19 5v14M5 5l11 7-11 7z',
+ pause:'M7 5h3v14H7zM14 5h3v14h-3z',play:'M6 4l13 8-13 8z'
+}
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause','next','back'].includes(k)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
+const modes=['Чёлка','Событие','Hub','Полка','Меню','Настройки','Мини-плеер']
+const tabs=['Сейчас','Файлы','Агенты','День']
+const tracks=[['Midnight City','M83'],['Intro','The xx'],['Awake','Tycho']]
+const walls=[['#6977a3','#c3dafe','#ffcfbd','#424681','#21284f'],['#17172d','#404480','#9c6397','#2a2655','#0a1021'],['#96c9c5','#e6fcf5','#fff3cf','#84bbbe','#46859e']]
+let selected=[0,2],dual=false,slot=0,mode=2,wall=0,tab=0,playing=true,track=0,levels=[72,46],hover=true,bar=true
+try{
+ const saved=JSON.parse(localStorage.getItem('notch-studio-v1'))
+ if(saved?.length===2 && saved.every(i=>Number.isInteger(i)&&themes[i])) selected=saved
+}catch{}
+function wallpaper(n){
+ const [a,b,c,d,e]=walls[wall]
+ return `<svg class="wall" aria-hidden="true" viewBox="0 0 1300 600" preserveAspectRatio="none">
+ <defs>
+ <linearGradient id="sky${n}" x2=".25" y2="1"><stop stop-color="${a}"/><stop offset=".58" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>
+ <linearGradient id="fold${n}" x2=".3" y2=".9"><stop stop-color="${c}"/><stop offset=".36" stop-color="${d}"/><stop offset="1" stop-color="${e}"/></linearGradient>
+ <linearGradient id="silk${n}" x2=".8" y2=".3"><stop stop-color="${e}"/><stop offset=".55" stop-color="${d}"/><stop offset="1" stop-color="${b}"/></linearGradient>
+ </defs>
+ <path fill="url(#sky${n})" d="M0 0h1300v600H0z"/>
+ <path fill="url(#fold${n})" d="M-5 80C260 180 230 575 750 440S1120 160 1310 80V610H-5"/>
+ <path fill="url(#silk${n})" d="M-5 160C215 256 210 590 755 478S1100 256 1310 140V610H-5"/>
+ <path fill="url(#fold${n})" d="M-5 270C245 424 258 623 810 500S1160 268 1310 200V610H-5"/>
+ <path fill="url(#silk${n})" d="M-5 390C322 605 745 692 1310 280V610H-5"/>
+ </svg>`
+}
+function cover(){
+ const [sky,sun,land]=[['#5634ab','#ffc472','#1c1640'],['#1a718c','#d4ffc7','#172b43'],['#ef6850','#fff7b7','#61183e']][track]
+ return `<div class="cover"><svg aria-hidden="true" viewBox="0 0 100 100"><rect width="100" height="100" fill="${sky}"/>
+ <circle cx="57" cy="43" r="29" fill="${sun}"/><path fill="${land}" d="M0 25L38 68 80 47 100 30V100H0"/>
+ ${Array.from({length:12},(_,i)=>`<path d="M0 ${49+i*5} Q45 ${100+i*2} 100 ${41+i*5}" stroke="${i%3?sky:sun}" fill="none"/>`).join('')}</svg></div>`
+}
+const button=(label,act,value='',cls='',pressed)=>`<button class="${cls}" data-act="${act}" data-value="${value}" ${pressed===undefined?'':`aria-pressed="${pressed}"`}>${label}</button>`
+const tool=(k,label,act,value='',cls='circle')=>`<button class="${cls}" aria-label="${label}" title="${label}" data-act="${act}" data-value="${value}">${icon(k)}</button>`
+const meter=i=>`<label class="meter">${icon(i?'sound':'light')}<input type="range" aria-label="${i?'Звук':'Яркость'}" data-meter="${i}" value="${levels[i]}" style="--v:${levels[i]}%"><output>${levels[i]}%</output></label>`
+const item=(k,a,b)=>`<div class="item">${icon(k)}<b class="grow">${a}</b>${b}</div>`
+const lengths=[243,127,283]
+const shapes=['По теме','Обложка и волна','Кольцо','Спектр','Островки']
+const defaults={mist:4,ink:1,neon:3,pop:4,vinyl:2,paper:1,orbit:2,sun:3}
+let shape=0,seconds=83,stamp=performance.now(),peek=false,hoverTimer
+const fmt=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0')
+try{
+ const savedShape=Number(localStorage.getItem('notch-music-shape'))
+ if(shapes[savedShape])shape=savedShape
+}catch{}
+function pulse(count=7){
+ return `<span class="pulse ${playing?'live':''}">${Array.from({length:count},(_,i)=>{
+ const h=playing?6+Math.round(15*Math.abs(Math.sin((i+track)*1.93))):3
+ return `<i style="--h:${h}px;--speed:${260+i*37}ms;--delay:-${i*123}ms"></i>`
+ }).join('')}</span>`
+}
+function musicHead(t){
+ const kind=shape||defaults[t.id]
+ const art=cover()+(kind===3?'<time data-time></time>':'')
+ const right=!playing?icon('play'):kind===2?`<time data-time></time>`:pulse(kind===3?19:7)
+ return `<div class="skin musicHead ${['','line','ring','wide','islands'][kind]} ${mode===2?'open':''}">
+ <button aria-label="Мини-плеер" title="${tracks[track][0]} · ${tracks[track][1]}" data-act="mode" data-value="6">${art}</button>
+ <button aria-label="${playing?'Пауза':'Играть'}" data-act="play">${right}</button>
+ ${kind===2?'':'<span class="rail" aria-hidden="true"></span>'}</div>`
+}
+function seek(wave=false){
+ const bars=wave?'<span class="wave">'+Array.from({length:80},(_,i)=>{
+ const h=4+Math.round(30*Math.abs(Math.sin(i*1.28+track)*Math.cos(i*.21)))
+ return `<i style="--h:${h}px"></i>`
+ }).join('')+'</span>':''
+ return `<label class="seek"><time data-time></time>${bars}<input type="range" aria-label="Позиция трека" data-seek max="${lengths[track]}" value="${Math.floor(seconds)}"><time>${fmt(lengths[track])}</time></label>`
+}
+function sync(){
+ const ratio=seconds/lengths[track]
+ $('screens').style.setProperty('--progress',ratio*100+'%')
+ document.querySelectorAll('[data-time]').forEach(el=>el.textContent=fmt(seconds))
+ document.querySelectorAll('[data-seek]').forEach(el=>{
+ el.value=Math.floor(seconds)
+ el.style.setProperty('--v',ratio*100+'%')
+ el.setAttribute('aria-valuetext',fmt(seconds))
+ })
+ document.querySelectorAll('.wave').forEach(el=>Array.from(el.children).forEach((bar,i)=>bar.classList.toggle('past',i<ratio*el.childElementCount)))
+}
+function skip(delta){
+ track=(track+delta+tracks.length)%tracks.length
+ seconds=0
+ stamp=performance.now()
+}
+function tick(){
+ const now=performance.now()
+ if(playing)seconds+=(now-stamp)/1000
+ stamp=now
+ if(seconds>=lengths[track]){skip(1);render()}
+ else if(playing)sync()
+}
+function transport(){
+ return ` <div class="transport">${tool('back','Предыдущий','skip',-1)}${tool(playing?'pause':'play',playing?'Пауза':'Играть','play','','action')}${tool('next','Следующий','skip',1)}</div>`
+}
+function mini(){
+ return `<div class="skin mini"><div class="row">${cover()}<div class="grow"><b class="title">${tracks[track][0]}</b><small>${tracks[track][1]} · Spotify</small></div>${button('Hub ›','tab',0)}${tool('close','Свернуть','mode',0)}</div>${seek(true)}${transport()}</div>`
+}
+function hub(){
+ const navigation=tabs.map((x,i)=>button(x,'tab',i,'',tab===i)).join('')+tool('settings','Настройки','mode',5)
+ const player=`<div class="player">${cover()}<div class="grow"><b class="title">${tracks[track][0]}</b><small>${tracks[track][1]} · Spotify</small></div>
+ ${transport()}</div>`
+ const pages=[`<div class="controls">${player}<div class="mix">${meter(0)}${meter(1)}</div></div>${seek()}${button(icon('folder')+'<span class="grow">Полка файлов</span>2 файла ›','tab',1,'item')}`,
+ item('folder','Эскизы.pdf','284 КБ')+item('folder','Обложка.png','1,8 МБ')+button('Перетащить на полку','mode',3,'action'),
+ item('agent','Codex · Mac mini','Нужен ответ')+item('agent','Claude · MacBook','В работе'),
+ item('day','Фокус','18:42')+item('day','Обсуждение дизайна','14:30')]
+ return `<div class="skin hub"><nav class="tabs">${navigation}</nav><div class="page">${pages[tab]}</div></div>`
+}
+function panel(t){
+ const wings=musicHead(t)
+ const entry=(k,name,m,hint='›')=>button(icon(k)+`<span class="grow">${name}</span>${hint}`,'mode',m,'item')
+ const menu=`<div class="menu skin"><strong>Notch</strong>${entry('menu','Открыть Hub',2,'⌥⌘N')}${entry('folder','Полка файлов',3)}${meter(1)}${entry('settings','Настройки',5)}</div>`
+ const toggle=(label,k,on)=>button(`<span class="grow">${label}</span><i class="toggle"></i>`,k,'','setting',on)
+ const prefs=`<div class="prefs skin"><div class="row"><strong class="grow">Настройки</strong>${tool('close','Закрыть','mode',2)}</div>
+ <div class="setting">${icon('settings')}<span class="grow">Оформление</span><b>${t.name}</b></div>
+ ${toggle('Открывать при наведении','hover',hover)}${toggle('Значок в строке меню','bar',bar)}
+ <small>Выберите стиль под макетом. Настройки действуют в студии.</small></div>`
+ return wings+button('','mode',mode===2?0:2,'camera').replace('<button','<button aria-label="Чёлка"')+['',button(cover()+`<span class="grow"><b>${tracks[track][0]}</b><small>${tracks[track][1]} · ${playing?'Сейчас играет':'Пауза'}</small></span>`+pulse(),'mode',2,'event skin'),hub(),button(icon('folder')+'<div><b>Добавить на полку</b><small>Файлы, ссылки, изображения и текст</small></div>','tab',1,'drop skin'),menu,prefs,mini()][mode]
+}
+function screen(index,n){
+ const t=themes[index]
+ const vars=['ink','bg','a','b','font','on'].map(k=>`--${k}:${t[k]}`).join(';')
+ return `<section class="screen ${t.id}" style="${vars};--r:${t.r}px">
+ ${wallpaper(n)}<div class="bar"><div class="row"><b>Finder</b><span class="optional">Файл　 Правка　 Вид</span></div><div class="row">${bar?tool('menu','Меню Notch','mode',4):''}<span>19:24</span></div></div>
+ <div class="scene">${panel(t)}</div><div class="info"><b>${dual?(n?'B · ':'A · '):''}${t.name}</b><p>${t.desc}</p></div></section>`
+}
+function preview(t,i){
+ const {a,b,bg,ink,r,id}=t
+ const side=id==='orbit',large=['vinyl','paper','sun'].includes(id)
+ const y=id==='ink'?0:12
+ return `<svg aria-hidden="true" viewBox="0 0 150 83">
+ <rect width="150" height="83" fill="${['#abbdeb','#737782','#312651','#f696c4','#b06a61','#b8bbb2','#457887','#cf92e2'][i]}"/>
+ <rect x="42" width="66" height="10" rx="4" fill="${bg}"/><path d="M56 0h38v4q0 3-3 3H59q-3 0-3-3" fill="black"/>
+ <rect x="19" y="${y}" width="112" height="${74-y}" rx="${r/3}" fill="${bg}" stroke="${id==='neon'?a:id==='pop'?ink:'none'}"/>
+ ${side?`<path stroke="${a}" stroke-width="11" stroke-dasharray="6 5" d="M33 22v42"/>`:''}
+ <g transform="translate(${side?46:28},22)">
+ <rect width="${large?38:23}" height="${large?38:23}" fill="${id==='pop'?a:b}" rx="${id==='vinyl'?20:r/4}"/>
+ <circle cx="${large?19:11}" cy="${large?19:11}" r="6" fill="${id==='pop'?b:bg}"/>
+ <path d="M${large?46:30} 5H${side?74:92}M${large?46:30} 13h23" stroke="${ink}" stroke-width="4"/>
+ <path d="M${large?46:0} 31h${large?43:side?72:90}M${large?46:0} 39h${large?25:52}" stroke="${a}" stroke-width="4"/>
+ </g></svg>`
+}
+function fit(){
+ document.querySelectorAll('.scene').forEach(el=>{
+ const frame=el.parentNode
+ const w=frame.clientWidth
+ const scale=Math.min(1,(w-12)/520)
+ el.style.setProperty('--scale',scale)
+ if(el.querySelector('.menu'))el.style.width=w/scale+'px'
+ frame.style.minHeight=Math.ceil(el.offsetHeight*scale+frame.querySelector('.info').offsetHeight-20)+'px'
+ })
+}
+function render(){
+ clearTimeout(hoverTimer)
+ $('music').innerHTML=shapes.map((x,i)=>button(x,'shape',i,'',shape===i)).join('')
+ const active=document.activeElement
+ const restore=active?.dataset.act?[active.dataset.act,active.dataset.value,active.closest('section')?.className]:null
+ $('modes').innerHTML=modes.map((x,i)=>button(x,'mode',i,'',mode===i)).join('')
+ $('compare').setAttribute('aria-pressed',dual)
+ $('compare').textContent=dual?'Оставить '+(slot?'B':'A'):'Сравнить'
+ $('screens').innerHTML=selected.slice(0,dual?2:1).map(screen).join('')
+ $('slots').innerHTML=dual?selected.map((x,i)=>button('Изменить '+(i?'B':'A')+' · '+themes[x].name,'slot',i,'',slot===i)).join(''):'<b style="padding:5px 10px">Выберите оформление</b>'
+ $('wall').innerHTML='Обои '+walls.map((w,i)=>`<button data-act="wall" data-value="${i}" class="swatch" style="background:linear-gradient(135deg,${w[1]},${w[3]})" aria-label="${['Сумерки','Ночь','Утро'][i]}" aria-pressed="${wall===i}"></button>`).join('')
+ $('themes').innerHTML=themes.map((t,i)=>button(preview(t,i)+`<span>${t.name}<b>${dual?(selected.indexOf(i)===0?'A':selected.indexOf(i)===1?'B':''):selected[slot]===i?'✓':''}</b></span>`,'theme',i,'choice',selected[slot]===i)).join('')
+ sync()
+ fit()
+ if(restore)Array.from(document.querySelectorAll('[data-act]')).find(el=>el.dataset.act===restore[0]&&el.dataset.value===restore[1]&&el.closest('section')?.className===restore[2])?.focus({preventScroll:true})
+}
+function choose(i){
+ if(selected[1-slot]===i)selected.reverse()
+ else selected[slot]=i
+ try{localStorage.setItem('notch-studio-v1',JSON.stringify(selected))}catch{}
+}
+$('compare').onclick=()=>{
+ if(dual&&slot){slot=0;choose(selected[1])}
+ dual=!dual
+ slot=dual?1:0
+ render()
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-act]')
+ if(!el)return
+ const i=Number(el.dataset.value)
+ switch(el.dataset.act){
+ case 'mode':peek=false;mode=i;break
+ case 'shape':
+  shape=i
+  try{localStorage.setItem('notch-music-shape',String(i))}catch{}
+  break
+ case 'tab':peek=false;mode=2;tab=i;break
+ case 'theme':choose(i);break
+ case 'wall':wall=i;break
+ case 'slot':slot=i;break
+ case 'play':stamp=performance.now();playing=!playing;break
+ case 'skip':skip(i);break
+ case 'hover':hover=!hover;break
+ case 'bar':bar=!bar;break
+ }
+ render()
+})
+document.addEventListener('input',e=>{
+ if(e.target.hasAttribute('data-seek')){
+ seconds=Number(e.target.value)
+ stamp=performance.now()
+ sync()
+ return
+ }
+ const i=e.target.dataset.meter
+ if(i===undefined)return
+ levels[i]=e.target.value
+ document.querySelectorAll(`[data-meter="${i}"]`).forEach(el=>{
+ el.value=levels[i]
+ el.style.setProperty('--v',levels[i]+'%')
+ el.nextElementSibling.value=levels[i]+'%'
+ })
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){mode=0;peek=false}
+ else if(e.target.tagName!=='INPUT'&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.metaKey&&!e.altKey){
+ e.preventDefault()
+ choose((selected[slot]+(e.key==='ArrowRight'?1:-1)+themes.length)%themes.length)
+ }else return
+ render()
+})
+document.addEventListener('pointerover',e=>{
+ if(e.pointerType!=='mouse')return
+ if(peek&&mode===6){
+ clearTimeout(hoverTimer)
+ if(!e.target.closest('.scene')&&!e.buttons)hoverTimer=setTimeout(()=>{peek=false;mode=0;render()},350)
+ }else if(hover&&mode===0){
+ clearTimeout(hoverTimer)
+ if(e.target.closest('.camera,.musicHead'))hoverTimer=setTimeout(()=>{peek=true;mode=6;render()},300)
+ }
+})
+setInterval(tick,250)
+window.addEventListener('resize',fit)
+render()
+</script>
+</html>

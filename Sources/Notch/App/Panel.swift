@@ -41,10 +41,15 @@ struct TopEdge {
         return (leftEnd + rightStart) / 2
     }
 
-    func rect(_ mode: Surface.Mode) -> CGRect {
+    var cameraWidth: CGFloat { max(84, (rightStart ?? 0) - (leftEnd ?? 0)) }
+
+    func rect(_ mode: Surface.Mode, shoulder: CGFloat = 0) -> CGRect {
         let raw: CGSize
         switch mode {
-        case .idle: raw = .init(width: max(84, (rightStart ?? 0) - (leftEnd ?? 0)), height: max(inset, 5))
+        case .idle:
+            raw = .init(width: cameraWidth + 2 * shoulder, height: shoulder > 0 ? max(inset, 30) + 4 : max(inset, 5))
+        case .mini: raw = .init(width: max(380, cameraWidth + 2 * shoulder), height: max(inset, 30) + 154)
+        case .quick: raw = .init(width: 336, height: 262)
         case .hub: raw = .init(width: 496, height: 462 + inset)
         case .card(let event):
             let size = event.hud == nil ? CGSize(width: 348, height: 64) : HUDStyle.current.size
@@ -101,7 +106,7 @@ struct TopEdge {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Notch")
         item.button?.target = self
-        item.button?.action = #selector(toggle)
+        item.button?.action = #selector(showMenu)
         self.item = item
     }
 
@@ -153,6 +158,15 @@ struct TopEdge {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
     }
 
+    @objc private func showMenu() {
+        guard UserDefaults.standard.object(forKey: "style.quickMenu") as? Bool ?? true else { toggle(); return }
+        if hub.surface.mode == .quick { close() }
+        else {
+            currentScreen = item?.button?.window?.screen
+            hub.surface.transition(.quick)
+        }
+    }
+
     @objc private func toggle() {
         if hub.surface.mode == .hub { close() } else { hub.surface.open(.now) }
     }
@@ -180,7 +194,15 @@ struct TopEdge {
                            leftEnd: s.auxiliaryTopLeftArea?.maxX, rightStart: s.auxiliaryTopRightArea?.minX)
         hub.surface.screenInset = edge.inset
         hub.isOpen = mode == .hub
-        var rect = edge.rect(mode)
+        hub.surface.cameraWidth = edge.cameraWidth
+        var rect = edge.rect(mode, shoulder: hub.surface.musicShoulder)
+        if mode == .quick {
+            hub.surface.screenInset = 0
+            let status = item?.button?.window?.frame
+            let anchor = status?.midX ?? s.frame.midX
+            rect.origin.x = max(s.frame.minX, min(anchor - rect.width / 2, s.frame.maxX - rect.width))
+            rect.origin.y = (status?.minY ?? s.visibleFrame.maxY) - rect.height - 4
+        }
         if case .card(let item) = mode, item.hud != nil, HUDPosition.current != .notch {
             let visible = s.visibleFrame.intersection(s.frame.insetBy(dx: 0, dy: edge.inset))
             rect = HUDPosition.current.rect(size: HUDStyle.current.size, visible: visible)
@@ -193,7 +215,7 @@ struct TopEdge {
         panel.setFrame(rect, display: true)
         guard !offscreen else { return }
         panel.orderFrontRegardless()
-        if mode == .hub { panel.makeKey() }
+        if mode == .hub || mode == .quick { panel.makeKey() }
     }
 
     func stop() {
