@@ -79,15 +79,24 @@ private extension View {
 private struct PlaybackWave: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     let count: Int
+    @State private var phase = 0.0
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: reduce)) { tick in
-            let phase = reduce ? 0 : tick.date.timeIntervalSinceReferenceDate * 6
-            HStack(spacing: 1.6) {
-                ForEach(0..<count, id: \.self) { i in
-                    Capsule().frame(width: 2, height: 4 + 15 * abs(sin(phase + Double(i) * 1.4)))
-                }
+        HStack(spacing: 1.6) {
+            ForEach(0..<count, id: \.self) { i in
+                Capsule().frame(width: 2, height: 4 + 15 * abs(sin(phase + Double(i) * 1.4)))
             }
-        }.accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
+        .task(id: reduce) {
+            // A display-linked timeline can keep a hidden NSHostingView in a layout loop.
+            guard !reduce else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(100)) }
+                catch { return }
+                phase = (phase + 0.6).truncatingRemainder(dividingBy: 2 * .pi)
+            }
+        }
     }
 }
 
