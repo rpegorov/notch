@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notch · Сравнение направлений</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101213;color:#f7faf9;font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}main{max-width:1170px;padding:40px 26px;margin:auto}
+header,footer,.row,nav,.head,.choices{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between;flex-wrap:wrap}
+h1{font-size:34px;letter-spacing:-1.5px;margin:0}p{line-height:1.6;color:#aab5b2;margin:8px 0 20px}small{color:#a1abae;font-size:12px}button{cursor:pointer;border:none;background:#262a2b;color:#c5cecf;font:inherit;border-radius:20px;padding:9px 16px}button:hover{color:white;background:#393e3e}button[aria-pressed=true]{background:#bafae0;color:#101916}
+section{height:540px;border-radius:24px;overflow:hidden;position:relative;margin:24px 0;isolation:isolate;background:radial-gradient(ellipse at 75% 80%,#99a6bf 0%,transparent 55%),linear-gradient(140deg,#18322f,#3b6665 42%,#647584 73%,#141e34)}
+section:before,section:after{content:"";position:absolute;inset:50% -20% -25%;background:linear-gradient(110deg,#172e39,#366969 40%,#769895);border-radius:42% 60% 0 0;transform:rotate(12deg);z-index:-1}section:after{inset:71% -10% -50%;background:linear-gradient(140deg,#0b212c,#233b45);transform:rotate(-12deg)}
+.head{height:28px;background:#0002;font-size:12px;padding:0 19px;color:#fff}.push{margin-left:auto}
+#panel{background:black;width:min(94%,490px);position:absolute;top:0;left:50%;transform:translateX(-50%);border-radius:0 0 26px 26px;padding:36px 20px 20px;overflow:hidden;transition:width .18s, height .18s;box-shadow:0 12px 34px #0003}
+#panel.idle{width:166px;height:28px;padding:0;border-radius:0 0 12px 12px;cursor:pointer}#panel.card{width:330px}#panel.drop{width:376px;text-align:center}nav{gap:8px;padding-bottom:15px;border-bottom:1px solid #ffffff26}
+nav button{font-size:13px;padding:6px 12px;background:transparent}.row{margin:17px 0}#art{height:77px;aspect-ratio:1;border-radius:11px;background:radial-gradient(ellipse at 49% 55%,#dfe389,transparent 28%),repeating-radial-gradient(ellipse at 10% 100%,#274064,#b5c4d6 8%,#759692 13%,#0c3044 19%)}
+strong,small{display:block}strong{font-size:16px;letter-spacing:-.4px;margin-bottom:4px}.play{font-size:15px;padding:7px 13px}.line{height:3px;border-radius:3px;background:linear-gradient(90deg,#a0efcf 37%,#444 37%)}input{width:100%;accent-color:#8ce5c2}.control{display:grid;grid-template-columns:78px 1fr 45px;align-items:center;gap:12px;margin:19px 0;font-size:13px}
+.shelf{width:100%;border-radius:14px;border:1px dashed #414747;padding:17px;background:#141616;color:#8c9b98;font-size:13px}
+#panel[data-design="1"]{--stripe:#202324}#panel[data-design="1"] .control{display:inline-grid;width:48%;grid-template-columns:1fr 3fr;gap:4px;background:var(--stripe);padding:12px;border-radius:14px}#panel[data-design="1"] .control+.control{margin-left:4%}#panel[data-design="1"] .control output{display:none}
+#panel[data-design="2"]{display:flex;flex-direction:column}#panel[data-design="2"] nav{order:2;border:0;padding:12px 0 0}#panel[data-design="2"] #art{width:114px;height:114px}#panel[data-design="2"] .row{margin-top:4px}
+.choices{flex-wrap:wrap}#caption{max-width:670px}footer small{max-width:350px;line-height:1.5}@media(max-width:650px){.head span:not(.push){display:none}main{padding:20px 8px}nav{gap:1px}nav button{padding:6px 8px}#art{height:50px}input{min-width:0}.play{padding:7px}.row{gap:6px}}@media(prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+<main>
+<header><h1>Notch</h1><div class="choices" id="designs"></div></header>
+<p id="caption"></p>
+<section>
+<div class="head"><b>Finder</b><span>Файл　 Правка　 Вид</span><span class="push">Вс 　19:24</span></div>
+<div id="panel"></div>
+</section>
+<footer><div class="choices" id="modes"></div><small>Интерактивный макет с демонстрационными данными. Переключайте режимы, вкладки и регуляторы. Escape сворачивает панель.</small></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),panel=$('panel');
+let design=0,mode=2,tab=0,playing=true,brightness=72,volume=46;
+const row=(a,b,c)=>'<div class="row"><div><strong>'+a+'</strong><small>'+b+'</small></div><div class="push">'+c+'</div></div>';
+const control=(title,value,name)=>'<label class="control">'+title+'<input aria-label="'+title+'" type="range" value="'+value+'" oninput="'+name+'=this.value;this.nextElementSibling.value=this.value+\'%\'"><output>'+value+'%</output></label>';
+function render(){
+ $('designs').innerHTML=['01 Контур','02 Плитки','03 Плеер'].map((x,i)=>'<button aria-pressed="'+(i===design)+'" onclick="design='+i+';mode=2;tab=0;render()">'+x+'</button>').join('');
+ $('caption').textContent=['Контур · Общая шкала и быстрый переход к полке. Основное направление.','Плитки · Независимые блоки для регулировки звука и яркости.','Плеер · Крупная обложка, основные действия выше навигации.'][design];
+ $('modes').innerHTML=['Покой','Событие','Hub','Перетаскивание'].map((x,i)=>'<button aria-pressed="'+(i===mode)+'" onclick="mode='+i+';render()">'+x+'</button>').join('');
+ panel.className=['idle','card','hub','drop'][mode];panel.dataset.design=design;
+ panel.onclick=mode===2?null:()=>{mode=2;render()};
+ const nav='<nav>'+['Сейчас','Файлы','Агенты','День'].map((x,i)=>'<button aria-pressed="'+(i===tab)+'" onclick="tab='+i+';render()">'+x+'</button>').join('')+'<button class="push" onclick="mode=0;render();event.stopPropagation()">×</button></nav>';
+ const now='<div class="row"><div id="art"></div><div><strong>Midnight City</strong><small>M83 · Spotify</small></div><button aria-label="Пауза" class="play push" onclick="playing=!playing;render()">'+(playing?'Ⅱ':'▶')+'</button></div><div class="line"></div>'+control('Яркость',brightness,'brightness')+control('Звук',volume,'volume')+'<button class="shelf" onclick="tab=1;render()">Перетащите файлы на полку</button>';
+ const pages=[now,row('Report.pdf','Документ · 284 КБ','AirDrop')+row('Ссылка','developer.apple.com','↗'),row('Codex · Mac mini','Требуется ответ','●')+row('Claude · MacBook','Выполняется','◌'),row('Фокус','До перерыва','18:42')+row('Обсуждение дизайна','Календарь','14:30')];
+ panel.innerHTML=['',row('Midnight City','M83 · Spotify','♫'),nav+pages[tab],'<strong>Добавить на полку</strong><small>Файлы, изображения, ссылки или текст</small>'][mode];
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){mode=0;render()}});render();
+</script>
+</html>

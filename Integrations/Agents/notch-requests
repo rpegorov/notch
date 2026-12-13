@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Optional per-user adapter for Codex/Claude permission hooks and explicit questions."""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import secrets
+import shutil
+import subprocess
+import re
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path.home() / ".local" / "state" / "notch-requests"
+
+
+def send(value):
+    print(json.dumps(value, ensure_ascii=False), flush=True)
+
+
+def read(path):
+    with path.open() as stream:
+        return json.load(stream)
+
+
+def write(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=ROOT, delete=False) as f:
+        json.dump(value, f, ensure_ascii=False)
+    try:
+        os.link(f.name, path)
+    finally:
+        os.unlink(f.name)
+
+
+def well_formed(item):
+    return (isinstance(item, dict) and
+            all(isinstance(item.get(key), str) for key in
+                ("id", "provider", "session", "cwd", "kind", "title", "detail", "digest")) and
+            re.fullmatch("[0-9a-f]{48}", item["id"]) and
+            isinstance(item.get("choices"), list) and
+            all(isinstance(choice, str) for choice in item["choices"]) and
+            isinstance(item.get("expires"), (int, float)) and time.time() - 86400 < item["expires"] <= time.time() + 301 and
+            type(item.get("pid")) is int and 1 < item["pid"] < 2**31)
+
+
+def valid(item):
+    if item["expires"] <= time.time():
+        return False
+    try:
+        os.kill(item["pid"], 0)
+        return not (ROOT / (item["id"] + ".reply")).exists()
+    except ProcessLookupError:
+        return False
+
+
+def pending():
+    result = []
+    for path in ROOT.glob("*.request"):
+        try:
+            item = read(path)
+            if not well_formed(item) or path.stem != item["id"]:
+                continue
+            if valid(item):
+                result.append(item)
+            else:
+                if time.time() > item["expires"] + 10:
+                    path.unlink(missing_ok=True)
+                    path.with_suffix(".reply").unlink(missing_ok=True)
+        except (OSError, KeyError, ValueError, TypeError, OverflowError):
+            continue
+    return result
+
+
+def reply():
+    data = json.load(sys.stdin)
+    for item in pending():
+        if (item["id"], item["digest"]) != (data["id"], data["digest"]):
+            continue
+        value = data["answer"]
+        if item["kind"] == "permission" and value not in ("allow", "deny"):
+            break
+        if not isinstance(value, str) or not value.strip() or len(value) > 8192:
+            break
+        try:
+            write(ROOT / (item["id"] + ".reply"), data)
+            return send({"accepted": True})
+        except FileExistsError:
+            break
+    send({"accepted": False})
+
+
+def ask(provider, timeout):
+    raw = sys.stdin.buffer.read(65537)
+    if len(raw) > 65536:
+        return
+    data = json.loads(raw)
+    permission = provider in ("codex", "claude")
+    if permission and data.get("hook_event_name") != "PermissionRequest":
+        return
+    uid = secrets.token_hex(24)
+    session = data.get("session_id")
+    if not isinstance(session, str) or not session:
+        return
+    item = dict(id=uid, provider=provider, pid=os.getpid(), session=session,
+                cwd=data.get("cwd", ""), kind="permission" if permission else "question",
+                title=data.get("tool_name" if permission else "question", ""),
+                detail=json.dumps(data.get("tool_input", {}), ensure_ascii=False, indent=2) if permission else data.get("detail", ""),
+                choices=[] if permission else data.get("choices", []), expires=time.time()+timeout,
+                digest=hashlib.sha256(raw).hexdigest())
+    if not well_formed(item) or not item["title"] or (permission and not data.get("tool_input")):
+        return
+    request = ROOT / (uid + ".request")
+    answer = ROOT / (uid + ".reply")
+    try:
+        write(request, item)
+        deadline = time.monotonic()+timeout
+        while time.monotonic() < deadline and time.time() < item["expires"]:
+            if answer.exists():
+                response = read(answer)
+                if (response["id"], response["digest"]) != (uid, item["digest"]):
+                    return
+                choice = response["answer"]
+                if permission and choice in ("allow", "deny"):
+                    send({"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+                          "decision": {"behavior": choice}}})
+                elif not permission:
+                    send({"answer": choice})
+                return
+            time.sleep(.2)
+    finally:
+        request.unlink(missing_ok=True)
+        answer.unlink(missing_ok=True)
+
+
+def opencode(*args):
+    binary = pathlib.Path.home() / ".opencode/bin/opencode"
+    command = str(binary) if binary.is_file() else shutil.which("opencode")
+    if not command:
+        raise SystemExit("OpenCode unavailable")
+    return subprocess.check_output([command, "api", *args], timeout=4, text=True)
+
+
+def opencode_requests(answer=None):
+    snapshot = json.loads(opencode("permission.request.list"))
+    directory = snapshot["location"]["directory"]
+    entries = []
+    for event in snapshot["data"]:
+        uid, session = event["id"], event["sessionID"]
+        if not all(re.fullmatch(r"[A-Za-z0-9_-]+", x) for x in (uid, session)):
+            continue
+        detail = json.dumps(event, sort_keys=True, indent=2, ensure_ascii=False)
+        digest = hashlib.sha256((directory + "\\0" + detail).encode()).hexdigest()
+        if answer is not None:
+            if (uid, digest) != (answer["id"], answer["digest"]):
+                continue
+            decision = {"allow": "once", "deny": "reject"}.get(answer["answer"])
+            if not decision:
+                break
+            opencode("session.permission.reply", "--param", "sessionID=" + session,
+                     "--param", "requestID=" + uid, "--data", json.dumps({"decision": decision}))
+            return send({"accepted": True})
+        entries.append(dict(id=uid, session=session, title=event["action"], detail=detail,
+                            cwd=directory, provider="OpenCode", kind="permission", digest=digest,
+                            choices=[], expires=time.time()+15))
+    send(entries if answer is None else {"accepted": False})
+
+
+def dispatch(args):
+    if args.action == "oc-list":
+        opencode_requests()
+    elif args.action == "oc-reply":
+        opencode_requests(json.load(sys.stdin))
+    elif args.action == "list":
+        send(pending())
+    elif args.action == "reply":
+        reply()
+    else:
+        ask(args.action, max(1, min(args.timeout, 300)))
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if ROOT.is_symlink() or ROOT.stat().st_uid != os.getuid() or ROOT.stat().st_mode & 0o077:
+        raise SystemExit("Expected a private request directory")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("list", "reply", "codex", "claude", "question", "oc-list", "oc-reply"))
+    parser.add_argument("--timeout", type=int, default=45)
+    args = parser.parse_args()
+    try:
+        dispatch(args)
+    except (OSError, TypeError, ValueError, KeyError, AttributeError, subprocess.SubprocessError):
+        if args.action in ("reply", "oc-reply"):
+            send({"accepted": False})
+        elif args.action in ("list", "oc-list"):
+            raise SystemExit("Request source unavailable")

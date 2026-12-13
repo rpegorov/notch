@@ -1,0 +1,6 @@
+{
+  "name": "Notch Media", "identifier": "org.rpegorov.notch.media",
+  "version": "0.1.0", "entry": "main.js",
+  "description": "Share playback state with Notch on this Mac.",
+  "author": {"name": "Notch contributors"}, "permissions": ["file-system"]
+}

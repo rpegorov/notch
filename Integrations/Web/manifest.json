@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Notch Media",
+  "version": "0.1.0",
+  "description": "Connect the current media player to Notch on this Mac.",
+  "permissions": ["nativeMessaging", "activeTab", "scripting"],
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "Connect this tab to Notch"},
+  "content_scripts": [{
+    "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+    "js": ["media.js"]
+  }]
+}

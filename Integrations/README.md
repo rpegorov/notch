@@ -1,0 +1,55 @@
+# Optional integrations
+
+Enable only the features you use. The app does not install hooks, modify your SSH config or switch on system permissions.
+
+## Music, displays and audio
+
+Allow Automation for running Music or Spotify when enabling native playback. A player must be open to receive commands. See the [BetterDisplay integration guide](https://betterdisplay.pro/guide/integration/third-party-apps/). Enable notification-based integration for brightness. For external OSD, enable Dispatch OSD notifications, then disable the extra overlay in BetterDisplay keyboard settings if you see two indicators. Standard macOS hotkeys still belong to the system. Some output devices have fixed gain.
+
+## Chrome and Safari
+
+1. Install the built app. In Chrome, load the `Integrations/Web` directory as an unpacked extension in developer mode.
+2. Run `Scripts/install-chrome-host EXTENSION_ID --app /Applications/Notch.app` with the ID displayed by Chrome. The script writes a launcher under the current user's Application Support/Notch and a Chrome native messaging manifest restricted to that extension ID. Re-run it after moving the app or changing the extension ID.
+3. Enable the external media integration in Notch. Reload YouTube or YouTube Music. For another HTML5 video page, click the extension icon to connect the current tab. Grant access only to sites you trust.
+4. Safari uses the embedded extension from the Xcode build. It requires a signed app and extension with the same registered application group. Enable Notch Media in Safari settings and grant site access. The ad-hoc developer build is not sufficient for a distribution test.
+
+## IINA
+
+Create `~/Library/Application Support/Notch/Media` with mode 700, install the contents of `IINA.iinaplugin` as an IINA plugin and enable it. IINA requires the file-system permission to exchange playback state. The extension and plugin share titles, artist, source host, playback position and a random player ID locally. A player receives commands addressed to its ID. Disable the extension/plugin to stop publishing metadata. The running bridge removes stale records after eight seconds. When disabled or quit, metadata may remain in that directory until the bridge runs again.
+
+## Orca
+
+Use the Agents tab to choose local or paired Orca environments. Notch calls the CLI in /Applications/Orca.app and periodically refreshes session summaries while enabled. Text replies target chat sessions on the selected machine. The CLI carries the message as a process argument. Do not paste secrets. When delivery cannot be established, check the original chat before resending. A normal message cannot resolve a tool permission prompt.
+
+## Explicit permission and question hooks
+
+The optional helper requires Python 3.9+. Install it **on each selected host** as a user-owned executable at `~/.local/bin/notch-requests`. For example, from the repository:
+
+```sh
+mkdir -p ~/.local/bin
+install -m 700 Integrations/Agents/notch-requests ~/.local/bin/notch-requests
+```
+
+Merge the following into your existing hooks configuration, preserving other hooks and policies. Use the relevant command in Codex hooks.json or Claude Code settings.json. Check your client's current schema and trust the hook only after reviewing the helper.
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [{
+      "hooks": [{
+        "type": "command",
+        "command": "\"$HOME/.local/bin/notch-requests\" codex --timeout 45",
+        "timeout": 55
+      }]
+    }]
+  }
+}
+```
+
+Replace `codex` with `claude` for Claude Code. Enable the corresponding integration in Notch. For remote hooks enter a previously authenticated SSH alias such as `macmini`. Connections are non-interactive with strict host key checking. SSH and Orca pairing are independent. No inbound listening port is needed.
+
+OpenCode 2.5 agents may also use the optional OpenCode toggle. The helper queries the current host's OpenCode CLI default location with `permission.request.list`. It rereads the request before sending a single-use decision to `session.permission.reply`. No permanent grants are issued. The CLI needs to be installed under ~/.opencode/bin or available on PATH. A separate OpenCode server or non-default location may have its own queue.
+
+For an explicit multiple-choice or free-form question, pipe JSON containing `session_id`, `question`, optional `choices` and `detail` to `notch-requests question`. It prints a JSON object with an answer or nothing on timeout. This is a separate adapter, not an interception of arbitrary terminal menus.
+
+The helper keeps pending tool inputs under `~/.local/state/notch-requests` with user-only permissions. The host account is a trust boundary. Processes running as the same user can access these files. No answer on timeout lets the harness continue its native decision flow. A response acknowledges delivery to the helper only. Confirm outcomes in the originating client. Remove the hook entries before uninstalling the helper.
