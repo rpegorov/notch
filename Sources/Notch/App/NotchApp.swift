@@ -82,8 +82,9 @@ import AppKit
                 "hud.style": HUDStyle.inline.rawValue,
                 "hud.position": HUDPosition.notch.rawValue,
                 "style.indicator": MusicIndicator.automatic.rawValue,
-                "expandOnHover": false,
-                "autoHideOnMouseExit": false
+                "expandOnHover": true,
+                "autoHideOnMouseExit": true,
+                "style.quickMenu": true
             ], forName: UserDefaults.argumentDomain)
             InteractionCheck(hub: Hub(defaults: defaults, playSounds: false), defaults: defaults).run()
             return
