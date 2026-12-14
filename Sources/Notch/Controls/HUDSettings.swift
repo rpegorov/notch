@@ -4,9 +4,9 @@ struct HUDSettings: View {
     @Environment(Hub.self) private var hub
     @Environment(\.accessibilityReduceMotion) private var reduce
     @AppStorage("hud.position") private var position = HUDPosition.notch
-    @AppStorage("hud.style") private var style = HUDStyle.contour
+    @AppStorage("hud.style") private var style = HUDStyle.inline
     @AppStorage("hud.motion") private var motion = HUDMotion.smooth
-    @AppStorage("hud.tint") private var tint = HUDTint.mint
+    @AppStorage("hud.tint") private var tint = HUDTint.auto
     @AppStorage("hud.percent") private var percent = true
     @AppStorage("hud.duration") private var duration = 1.2
     @State private var preview = LevelHUD(.volume, 0.65)
@@ -20,39 +20,45 @@ struct HUDSettings: View {
 
     var body: some View {
         @Bindable var keys = hub.controls.keys
-        let topRadius: CGFloat = position == .notch ? 0 : 21
         DisclosureGroup("HUD · звук и яркость", isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 12) {
                 Button {
                     replay += 1
                     preview = preview.kind == .volume ? LevelHUD(.brightness, 0.32) : LevelHUD(.volume, 0.82)
                 } label: {
-                    LevelRow(hud: preview)
-                        .padding(.horizontal, 18)
-                        .frame(width: style.size.width, height: style.size.height)
-                        .background(.black, in: UnevenRoundedRectangle(topLeadingRadius: topRadius, bottomLeadingRadius: 21, bottomTrailingRadius: 21, topTrailingRadius: topRadius))
-                        .id(replay).id(style).id(motion)
-                        .frame(maxWidth: .infinity, minHeight: 88, alignment: position == .notch ? .top : .center)
-                        .background(LinearGradient(colors: [.indigo.opacity(0.48), .mint.opacity(0.26)],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 12))
-                        .clipped()
-                }.buttonStyle(.plain).accessibilityHint("Повторить анимацию без изменения настроек устройства")
+                    previewStage
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Повторить анимацию без изменения настроек устройства")
+
                 Text("Нажмите на пример, чтобы проверить эффект без изменения громкости и яркости.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Picker("Вид", selection: $style) {
                     ForEach(HUDStyle.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.pickerStyle(.segmented)
-                Picker("Положение", selection: $position) {
-                    ForEach(HUDPosition.allCases, id: \.self) { Text($0.label).tag($0) }
-                }.pickerStyle(.segmented)
+
+                if style == .pill {
+                    Picker("Положение", selection: $position) {
+                        ForEach(HUDPosition.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented)
+                } else if style == .inline {
+                    Text("На внешнем экране без выреза автоматически используется плавающая капсула.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Picker("Анимация", selection: $motion) {
                     ForEach(HUDMotion.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.pickerStyle(.segmented).disabled(reduce)
                 if reduce { Text("macOS уменьшает движение. Эффекты отключены.").font(.caption) }
+
                 Picker("Цвет", selection: $tint) {
                     ForEach(HUDTint.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.pickerStyle(.segmented)
+
                 Toggle("Показывать проценты", isOn: $percent)
                 HStack {
                     Text("Время показа")
@@ -88,6 +94,92 @@ struct HUDSettings: View {
                 provider
             }.padding(.vertical, 10)
         }
+    }
+
+    private var previewStage: some View {
+        let previewCamera: CGFloat = 112
+        let earFillet = NotchShape.closedEarFillet
+
+        return ZStack {
+            switch style {
+            case .inline:
+                ZStack(alignment: .top) {
+                    LevelRow(hud: preview, example: .inline, cameraWidth: previewCamera, inset: 32)
+                        .padding(.horizontal, earFillet)
+                        .background(
+                            .black,
+                            in: NotchShape(topCornerRadius: earFillet, bottomCornerRadius: 14)
+                        )
+                        .overlay {
+                            Circle()
+                                .fill(Color.white.opacity(0.14))
+                                .frame(width: 5, height: 5)
+                                .offset(y: -1)
+                        }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            case .pill:
+                ZStack {
+                    if position != .notch {
+                        Color.black
+                            .frame(width: previewCamera + 2 * earFillet, height: 22)
+                            .clipShape(NotchShape(topCornerRadius: earFillet, bottomCornerRadius: 10))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
+
+                    LevelRow(hud: preview, example: .pill)
+                        .frame(width: style.size.width, height: style.size.height)
+                        .padding(.horizontal, position == .notch ? earFillet : 0)
+                        .background(
+                            .black,
+                            in: position == .notch
+                                ? AnyShape(NotchShape(topCornerRadius: earFillet, bottomCornerRadius: 16))
+                                : AnyShape(Capsule())
+                        )
+                        .padding(.bottom, position == .bottom ? 8 : 0)
+                        .frame(
+                            maxWidth: .infinity,
+                            maxHeight: .infinity,
+                            alignment: position == .notch ? .top : (position == .bottom ? .bottom : .center)
+                        )
+                }
+
+            case .bottomBar:
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 24)
+                    LevelRow(hud: preview, example: .bottomBar)
+                        .frame(width: 224, height: 20)
+                }
+                .padding(.horizontal, earFillet)
+                .padding(.bottom, 4)
+                .background(
+                    .black,
+                    in: NotchShape(topCornerRadius: earFillet, bottomCornerRadius: 14)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .id(replay)
+        .id(style)
+        .id(position)
+        .id(motion)
+        .frame(maxWidth: .infinity)
+        .frame(height: 92)
+        .background(
+            LinearGradient(
+                colors: [.indigo.opacity(0.48), .mint.opacity(0.26)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 12)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+                .allowsHitTesting(false)
+        )
+        .clipped()
     }
 
     private var provider: some View {

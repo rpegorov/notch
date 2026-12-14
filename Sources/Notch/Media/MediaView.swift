@@ -63,7 +63,7 @@ struct MediaView: View {
 }
 
 private struct MediaOptInRow: View {
-    @AppStorage("style.hub") private var skin = Skin.ink
+    @AppStorage("style.hub") private var skin = Skin.obsidian
     let enable: () -> Void
 
     var body: some View {
@@ -93,7 +93,7 @@ private struct MediaOptInRow: View {
 }
 
 private struct MediaSourceStrip: View {
-    @AppStorage("style.hub") private var skin = Skin.ink
+    @AppStorage("style.hub") private var skin = Skin.obsidian
     let players: [UnifiedPlayer]
     let activeID: String?
     let pinnedID: String?
@@ -120,7 +120,7 @@ private struct MediaSourceStrip: View {
                         .padding(.horizontal, 9)
                         .frame(height: 26)
                         .background(
-                            player.id == activeID ? skin.accent.opacity(0.16) : skin.text.opacity(0.06),
+                            player.id == activeID ? skin.accent.opacity(0.16) : skin.subtleFill,
                             in: Capsule()
                         )
                         .foregroundStyle(player.id == activeID ? skin.text : skin.text.opacity(0.72))
@@ -138,7 +138,7 @@ private struct MediaSourceStrip: View {
 }
 
 private struct MediaNowPlaying: View {
-    @AppStorage("style.hub") private var skin = Skin.ink
+    @AppStorage("style.hub") private var skin = Skin.obsidian
     let player: UnifiedPlayer
     let artwork: NSImage?
     @Binding var draftSeek: Double?
@@ -171,13 +171,8 @@ private struct MediaNowPlaying: View {
         }
     }
 
-    private var sliderMaximum: Double { max(player.duration, 0.001) }
-
-    private var displayedPosition: Double {
-        MediaModel.clampSeek(draftSeek ?? player.position, duration: player.duration)
-    }
-
     var body: some View {
+        let cornerRadius = min(skin.radius, 18)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 album
@@ -200,27 +195,8 @@ private struct MediaNowPlaying: View {
             .transition(.opacity)
 
             if player.duration > 0 {
-                VStack(spacing: 2) {
-                    Slider(
-                        value: Binding(
-                            get: { min(max(displayedPosition, 0), sliderMaximum) },
-                            set: { draftSeek = $0 }
-                        ),
-                        in: 0...sliderMaximum
-                    ) { editing in
-                        guard !editing, let target = draftSeek else { return }
-                        draftSeek = nil
-                        control(.seek(target))
-                    }
-                    .tint(skin.accent)
-
-                    HStack {
-                        Text(MediaModel.timeText(displayedPosition))
-                        Spacer()
-                        Text(MediaModel.timeText(player.duration))
-                    }
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                TrackProgressBar(player: player, skin: skin, draft: $draftSeek) { target in
+                    control(.seek(target))
                 }
             }
 
@@ -253,14 +229,21 @@ private struct MediaNowPlaying: View {
         .padding(14)
         .background {
             ZStack {
-                skin.text.opacity(0.055)
-                if let artwork, !skin.light && skin != .ink {
+                skin.cardFill
+                if let artwork, !skin.isLight && skin != .ink {
                     Image(nsImage: artwork).resizable().scaledToFill()
-                        .blur(radius: 32).opacity(0.25).accessibilityHidden(true)
+                        .blur(radius: 32).opacity(skin.usesNotchShell ? 0.18 : 0.25).accessibilityHidden(true)
                 } else {
                     LinearGradient(colors: [skin.accent.opacity(0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
-            }.clipShape(RoundedRectangle(cornerRadius: min(skin.radius, 18)))
+            }.clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        }
+        .overlay {
+            if skin.usesNotchShell {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(skin.cardBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
         }
         .animation(reduce ? nil : .easeOut(duration: 0.22), value: TrackIdentity(player))
     }

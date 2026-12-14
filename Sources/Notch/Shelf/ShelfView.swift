@@ -20,8 +20,7 @@ struct ShelfView: View {
                 actionBar
             }
         }
-        .frame(width: 456, alignment: .leading)
-        .frame(maxHeight: 390, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onDrop(of: Self.dropTypes, isTargeted: $targeted) { providers in
             hub.shelf.accept(providers)
         }

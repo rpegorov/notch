@@ -150,68 +150,209 @@ import AppKit
     /// Exercise the actual SwiftUI hierarchy in an unordered host, without stealing focus.
     func render(path: String, example: Bool) {
         let container = URL(fileURLWithPath: path, isDirectory: true)
-        if example {
-            hub.external.players = [.init(id: "sample", source: "IINA", title: "Night Train",
-                                          artist: "Live Session", isPlaying: true, position: 97,
-                                          duration: 249, updated: Date())]
-        } else { hub.controls.start() }
+        let defaults = UserDefaults.standard
+        let trackedKeys = [
+            "style.notch",
+            "style.hub",
+            "style.menu",
+            "style.indicator",
+            "hud.style",
+            "hud.position",
+            "hud.tint",
+            "hud.motion",
+            "hud.percent",
+            "hud.duration"
+        ]
+        let savedValues = Dictionary(uniqueKeysWithValues: trackedKeys.map { ($0, defaults.object(forKey: $0)) })
+        let savedCalendarMode = hub.dashboard.calendarMode
+        defer {
+            for (key, value) in savedValues {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+            hub.dashboard.calendarMode = savedCalendarMode
+        }
+
+        defaults.set(Skin.obsidian.rawValue, forKey: "style.notch")
+        defaults.set(Skin.obsidian.rawValue, forKey: "style.hub")
+        defaults.set(Skin.obsidian.rawValue, forKey: "style.menu")
+        defaults.set(MusicIndicator.line.rawValue, forKey: "style.indicator")
+        defaults.set(HUDStyle.inline.rawValue, forKey: "hud.style")
+        defaults.set(HUDPosition.notch.rawValue, forKey: "hud.position")
+        defaults.set(HUDTint.auto.rawValue, forKey: "hud.tint")
+        defaults.set(HUDMotion.smooth.rawValue, forKey: "hud.motion")
+        defaults.set(true, forKey: "hud.percent")
+        defaults.set(1.2, forKey: "hud.duration")
+        hub.dashboard.calendarMode = .week
+
+        if example || hub.external.players.isEmpty {
+            hub.external.players = [
+                .init(
+                    id: "sample",
+                    source: "IINA",
+                    title: "Night Train",
+                    artist: "Live Session",
+                    isPlaying: true,
+                    position: 97,
+                    duration: 249,
+                    updated: Date()
+                )
+            ]
+        }
+        if !example {
+            hub.controls.start()
+        }
         defer { hub.controls.stop() }
-        RunLoop.current.run(until: Date().addingTimeInterval(1.6))
-        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 496, height: 494),
-                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+
+        let edge = TopEdge(
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            inset: 32,
+            leftEnd: 628,
+            rightStart: 812
+        )
+        let initialSize = edge.rect(.hub, hubSize: hub.dashboard.contentSize(for: .now)).size
+        let window = NSPanel(
+            contentRect: NSRect(origin: .zero, size: initialSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         let view = NSHostingView(rootView: NotchRoot().environment(hub))
         window.contentView = view
-        hub.surface.screenInset = 32
-        hub.surface.cameraWidth = 184
+        hub.surface.screenInset = edge.inset
+        hub.surface.cameraWidth = edge.cameraWidth
+
+        hub.surface.open(.now)
+        hub.surface.receive(.init(
+            symbol: "terminal",
+            title: "Codex · запрос подтверждения",
+            detail: "Запустить swift test в eider",
+            section: .agents,
+            priority: 1,
+            source: "sample.agent"
+        ))
+        hub.surface.receive(.init(
+            symbol: "calendar",
+            title: "Синк команды через 5 мин",
+            detail: "Google Meet · 11:00",
+            section: .day,
+            priority: 2,
+            source: "sample.day"
+        ))
+        hub.surface.receive(.init(
+            symbol: "tray.full",
+            title: "Добавлен файл на полку",
+            detail: "release-notes.md",
+            section: .files,
+            priority: 3,
+            source: "sample.files"
+        ))
+
         do {
             try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
             func capture(_ name: String) throws {
-                if example { RunLoop.current.run(until: Date().addingTimeInterval(0.35)) }
+                RunLoop.current.run(until: Date().addingTimeInterval(example ? 0.35 : 0.28))
                 view.layoutSubtreeIfNeeded()
                 guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
                 view.cacheDisplay(in: view.bounds, to: rep)
                 guard let png = rep.representation(using: .png, properties: [:]) else { exit(1) }
                 try png.write(to: container.appending(path: name))
             }
+
             for (i, section) in SectionID.allCases.enumerated() {
+                window.setContentSize(edge.rect(.hub, hubSize: hub.dashboard.contentSize(for: section)).size)
                 hub.surface.open(section)
                 try capture("screen-\(i).png")
             }
-            if example, let player = hub.media.resolveActive(externalPlayers: hub.external.players) {
-                let width = hub.surface.cameraWidth + hub.surface.musicShoulder * 2
-                window.setContentSize(NSSize(width: width, height: 36))
+
+            if let player = hub.media.resolveActive(externalPlayers: hub.external.players) {
+                hub.surface.screenInset = edge.inset
+                hub.surface.musicShoulder = MusicIndicator.line.shoulder
+                window.setContentSize(edge.rect(.idle, shoulder: hub.surface.musicShoulder).size)
                 hub.surface.transition(.idle)
                 try capture("compact.png")
-                window.setContentSize(NSSize(width: 380, height: 186))
+
+                window.setContentSize(edge.rect(.mini, shoulder: hub.surface.musicShoulder).size)
                 hub.surface.transition(.mini)
                 try capture("mini.png")
+
                 hub.surface.screenInset = 0
-                window.setContentSize(NSSize(width: 336, height: 262))
+                window.setContentSize(edge.rect(.quick).size)
                 hub.surface.transition(.quick)
                 try capture("menu.png")
-                hub.surface.screenInset = 32
-                window.setContentSize(NSSize(width: 348, height: 96))
-                hub.surface.transition(.card(.init(symbol: "play.rectangle", title: player.title,
-                                                    detail: player.name, section: .now, track: TrackIdentity(player))))
+
+                hub.surface.screenInset = edge.inset
+                let trackEvent = Activity(
+                    symbol: "play.rectangle",
+                    title: player.title,
+                    detail: player.name,
+                    section: .now,
+                    track: TrackIdentity(player)
+                )
+                window.setContentSize(edge.rect(.card(trackEvent)).size)
+                hub.surface.transition(.card(trackEvent))
                 try capture("track.png")
-                let size = HUDStyle.current.size
-                hub.surface.screenInset = HUDPosition.current == .notch ? 32 : 0
-                window.setContentSize(NSSize(width: size.width, height: size.height + hub.surface.screenInset))
-                hub.surface.transition(.card(LevelHUD(.volume, 0.65).activity))
-                try capture("volume.png")
-                hub.surface.transition(.card(LevelHUD(.brightness, 0.42).activity))
-                try capture("brightness.png")
-                let settings = NSHostingView(rootView: HUDSettings(expanded: true)
-                    .padding(20).frame(width: 496).background(.black).foregroundStyle(.white)
-                    .toggleStyle(.switch).controlSize(.small).tint(.mint)
-                    .environment(\.colorScheme, .dark).environment(hub))
-                window.contentView = settings
-                window.setContentSize(settings.fittingSize)
-                settings.layoutSubtreeIfNeeded()
-                guard let rep = settings.bitmapImageRepForCachingDisplay(in: settings.bounds) else { exit(1) }
-                settings.cacheDisplay(in: settings.bounds, to: rep)
-                try rep.representation(using: .png, properties: [:])?.write(to: container.appending(path: "hud-settings.png"))
             }
+
+            let inlineHUD = LevelHUD(.volume, 0.65).activity
+            defaults.set(HUDStyle.inline.rawValue, forKey: "hud.style")
+            hub.surface.screenInset = edge.inset
+            window.setContentSize(edge.rect(.card(inlineHUD), hudStyle: .inline).size)
+            hub.surface.transition(.card(inlineHUD))
+            try capture("hud-inline.png")
+
+            let pillHUD = LevelHUD(.brightness, 0.42).activity
+            defaults.set(HUDStyle.pill.rawValue, forKey: "hud.style")
+            hub.surface.screenInset = 0
+            window.setContentSize(edge.rect(.card(pillHUD), hudStyle: .pill).size)
+            hub.surface.transition(.card(pillHUD))
+            try capture("hud-pill.png")
+
+            let bottomBarHUD = LevelHUD(.volume, 0.72).activity
+            defaults.set(HUDStyle.bottomBar.rawValue, forKey: "hud.style")
+            hub.surface.screenInset = edge.inset
+            window.setContentSize(edge.rect(.card(bottomBarHUD), hudStyle: .bottomBar).size)
+            hub.surface.transition(.card(bottomBarHUD))
+            try capture("hud-bottombar.png")
+
+            defaults.set(HUDStyle.inline.rawValue, forKey: "hud.style")
+            hub.surface.screenInset = edge.inset
+            hub.dashboard.calendarMode = .month
+            window.setContentSize(edge.rect(.hub, hubSize: hub.dashboard.contentSize(for: .now)).size)
+            hub.surface.open(.now)
+            try capture("hub-month.png")
+
+            hub.dashboard.calendarMode = .week
+            defaults.set(Skin.glass.rawValue, forKey: "style.hub")
+            window.setContentSize(edge.rect(.hub, hubSize: hub.dashboard.contentSize(for: .now)).size)
+            hub.surface.open(.now)
+            try capture("theme-glass.png")
+
+            defaults.set(Skin.light.rawValue, forKey: "style.hub")
+            window.setContentSize(edge.rect(.hub, hubSize: hub.dashboard.contentSize(for: .now)).size)
+            hub.surface.open(.now)
+            try capture("theme-light.png")
+
+            let settings = NSHostingView(
+                rootView: HUDSettings(expanded: true)
+                    .padding(20)
+                    .frame(width: 680)
+                    .background(.black)
+                    .foregroundStyle(.white)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(.mint)
+                    .environment(\.colorScheme, .dark)
+                    .environment(hub)
+            )
+            window.contentView = settings
+            window.setContentSize(settings.fittingSize)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+            settings.layoutSubtreeIfNeeded()
+            guard let rep = settings.bitmapImageRepForCachingDisplay(in: settings.bounds) else { exit(1) }
+            settings.cacheDisplay(in: settings.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?.write(to: container.appending(path: "hud-settings.png"))
         } catch { print(error); exit(1) }
     }
 }

@@ -16,6 +16,18 @@ enum SectionID: String, CaseIterable, Identifiable, Codable {
         case .settings: "gearshape"
         }
     }
+
+    var tabTitle: String {
+        switch self {
+        case .now: "Главная"
+        case .files: "Полка"
+        case .agents: "Агенты"
+        case .day: "Фокус"
+        case .capture: "Заметки"
+        case .inbox: "Входящие"
+        case .settings: "Настройки"
+        }
+    }
 }
 
 struct Activity: Identifiable, Equatable {
@@ -65,7 +77,7 @@ struct ActivityQueue {
     var history = ActivityQueue()
     let rules = ActivityRules()
     private var levelDuration: Double {
-        let value = UserDefaults.standard.double(forKey: "hud.duration")
+        let value = defaults.double(forKey: "hud.duration")
         return (0.6...3).contains(value) ? value : 1.2
     }
     var cameraWidth: CGFloat = 84
@@ -73,16 +85,17 @@ struct ActivityQueue {
         didSet { if oldValue != musicShoulder && (mode == .idle || mode == .mini) { change(mode) } }
     }
     var screenInset: CGFloat = 0
-    var quiet = UserDefaults.standard.bool(forKey: "quiet") {
-        didSet { UserDefaults.standard.set(quiet, forKey: "quiet") }
+    var quiet: Bool {
+        didSet { defaults.set(quiet, forKey: "quiet") }
     }
-    private let privacyDefaults: UserDefaults
+    private let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) {
-        privacyDefaults = defaults
+        self.defaults = defaults
+        quiet = defaults.bool(forKey: "quiet")
         privateMode = defaults.bool(forKey: "privacy")
     }
     var privateMode: Bool {
-        didSet { privacyDefaults.set(privateMode, forKey: "privacy") }
+        didSet { defaults.set(privateMode, forKey: "privacy") }
     }
     var suspended = false
     var hideSecondary: () -> Bool = { false }
@@ -92,6 +105,7 @@ struct ActivityQueue {
     var banner: String?
     var change: (Mode) -> Void = { _ in }
     var dismiss: () -> Void = {}
+    var onLayoutChange: () -> Void = {}
     private var expiry: Task<Void, Never>?
     private var statusExpiry: Task<Void, Never>?
 

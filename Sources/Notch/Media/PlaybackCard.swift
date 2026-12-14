@@ -15,32 +15,50 @@ struct TrackIdentity: Hashable {
 }
 
 struct PlaybackCard: View {
-    @AppStorage("style.notch") private var skin = Skin.ink
+    @AppStorage("style.notch") private var skin = Skin.obsidian
     @Environment(Hub.self) private var hub
+    @State private var draft: Double?
     let player: UnifiedPlayer
 
     var body: some View {
         HStack(spacing: 12) {
             Button { hub.surface.open(.now) } label: {
-                HStack(spacing: 12) {
-                    Cover(player: player, artwork: hub.media.artwork(for: player), size: 42)
-                    VStack(alignment: .leading, spacing: 3) {
+                Cover(player: player, artwork: hub.media.artwork(for: player), size: 42)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Button { hub.surface.open(.now) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(player.title).font(.headline)
                         Text(player.displayArtist).font(.caption).foregroundStyle(.secondary)
-                        if player.duration > 0 {
-                            ProgressView(value: MediaModel.clampSeek(player.position, duration: player.duration),
-                                         total: player.duration).controlSize(.mini)
-                        }
-                    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                }.contentShape(Rectangle())
+                    }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                if player.duration > 0 {
+                    TrackProgressBar(
+                        player: player,
+                        skin: skin,
+                        draft: $draft,
+                        showTimestamps: false,
+                        compact: true
+                    ) { seconds in
+                        Task { await hub.media.perform(.seek(seconds), on: player, dispatch: hub.external.send) }
+                    }
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 Task { await hub.media.perform(.toggle, on: player, dispatch: hub.external.send) }
             } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .frame(width: 34, height: 34).background(skin.accent, in: Circle()).foregroundStyle(skin.onAccent)
+                    .frame(width: 34, height: 34)
+                    .background(skin.accent, in: Circle())
+                    .foregroundStyle(skin.onAccent)
             }.accessibilityLabel(player.isPlaying ? "Пауза" : "Воспроизвести")
-        }.buttonStyle(.plain)
+        }
+        .buttonStyle(.plain)
+        .onChange(of: TrackIdentity(player)) { draft = nil }
     }
 }
 

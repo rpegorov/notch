@@ -44,8 +44,12 @@ struct QuickMenu: View {
                 }
             }
             .padding(9)
-            .background(skin == .pop ? skin.highlight : skin.text.opacity(skin.tiled ? 0.09 : 0.035),
-                        in: RoundedRectangle(cornerRadius: min(12, skin.radius)))
+            .background(
+                skin.usesNotchShell
+                    ? AnyShapeStyle(skin.cardFill)
+                    : AnyShapeStyle(skin == .pop ? skin.highlight : skin.text.opacity(skin.tiled ? 0.09 : 0.035)),
+                in: RoundedRectangle(cornerRadius: min(12, skin.radius))
+            )
             .contentShape(Rectangle())
         }
     }

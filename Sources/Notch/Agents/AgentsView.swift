@@ -189,6 +189,8 @@ struct AgentsView: View {
                 }
                 Divider()
             }
-        }.task { await agents.refresh() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task { await agents.refresh() }
     }
 }

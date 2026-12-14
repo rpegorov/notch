@@ -24,6 +24,8 @@ import Observation
     private(set) var reminders: [AgendaReminder] = []
     private(set) var loadingCount = 0
     var statusMessage: String?
+    var selectedDate: Date
+    var visibleMonth: Date
 
     // MARK: Focus state
 
@@ -46,6 +48,7 @@ import Observation
     @ObservationIgnored private var started = false
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var eventReloadTask: Task<Void, Never>?
     @ObservationIgnored private var changeObserver: (any NSObjectProtocol)?
 
     private enum Keys {
@@ -83,7 +86,11 @@ import Observation
         self.timers = stored.timers
         self.stopwatch = stored.stopwatch
         self.history = stored.history
-        self.now = resolvedClock()
+        let initialDate = resolvedClock()
+        self.now = initialDate
+        let calendar = Calendar.current
+        self.selectedDate = calendar.startOfDay(for: initialDate)
+        self.visibleMonth = Self.startOfMonth(for: initialDate, calendar: calendar)
         let eventsAccess = resolvedService.access(.events)
         let tasksAccess = resolvedService.access(.reminders)
         calendarAccess = eventsAccess
@@ -121,6 +128,8 @@ import Observation
         tickTask = nil
         refreshTask?.cancel()
         refreshTask = nil
+        eventReloadTask?.cancel()
+        eventReloadTask = nil
         if let changeObserver {
             NotificationCenter.default.removeObserver(changeObserver)
             self.changeObserver = nil
@@ -314,14 +323,136 @@ import Observation
             return
         }
         let calendar = Calendar.current
-        let start = calendar.startOfDay(for: clock())
-        let end = calendar.date(byAdding: .day, value: 2, to: start)
-            ?? start.addingTimeInterval(2 * 24 * 60 * 60)
+        let targetMonth = visibleMonth
+        let (start, end) = Self.eventFetchWindow(
+            today: clock(),
+            visibleMonth: targetMonth,
+            calendar: calendar
+        )
         loadingCount += 1
         defer { loadingCount -= 1 }
         let loaded = await service.loadEvents(calendarIDs: ids, from: start, to: end)
-        guard !Task.isCancelled, !needsCalendarAccess, ids == selectedCalendarIDs else { return }
+        guard !Task.isCancelled,
+              !needsCalendarAccess,
+              ids == selectedCalendarIDs,
+              calendar.isDate(visibleMonth, equalTo: targetMonth, toGranularity: .month) else {
+            return
+        }
         events = loaded.sorted { $0.start < $1.start }
+    }
+
+    // MARK: Calendar navigation & queries
+
+    func events(on date: Date, calendar: Calendar = .current) -> [AgendaEvent] {
+        let dayStart = calendar.startOfDay(for: date)
+        let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart)
+            ?? dayStart.addingTimeInterval(24 * 60 * 60)
+        return events
+            .filter { event in
+                if event.end <= event.start {
+                    return event.start >= dayStart && event.start < dayEnd
+                }
+                return event.start < dayEnd && event.end > dayStart
+            }
+            .sorted { lhs, rhs in
+                if lhs.isAllDay != rhs.isAllDay {
+                    return lhs.isAllDay && !rhs.isAllDay
+                }
+                if lhs.start != rhs.start {
+                    return lhs.start < rhs.start
+                }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+    }
+
+    func eventColors(on date: Date, calendar: Calendar = .current) -> [AgendaColor] {
+        var colors: [AgendaColor] = []
+        for event in events(on: date, calendar: calendar) {
+            guard let color = event.color, !colors.contains(color) else { continue }
+            colors.append(color)
+            if colors.count == 3 { break }
+        }
+        return colors
+    }
+
+    func currentEvent(at date: Date? = nil) -> AgendaEvent? {
+        let reference = date ?? displayTime
+        return events.first { !$0.isAllDay && $0.start <= reference && $0.end > reference }
+    }
+
+    func selectDate(_ date: Date, calendar: Calendar = .current) {
+        let normalized = calendar.startOfDay(for: date)
+        let targetMonth = Self.startOfMonth(for: normalized, calendar: calendar)
+        let monthChanged = !calendar.isDate(visibleMonth, equalTo: targetMonth, toGranularity: .month)
+        selectedDate = normalized
+        if monthChanged {
+            visibleMonth = targetMonth
+            scheduleEventReload()
+        }
+    }
+
+    func shiftMonth(by months: Int, calendar: Calendar = .current) {
+        guard months != 0 else { return }
+        guard let shifted = calendar.date(byAdding: .month, value: months, to: visibleMonth) else { return }
+        let targetMonth = Self.startOfMonth(for: shifted, calendar: calendar)
+        let desiredDay = calendar.component(.day, from: selectedDate)
+        let daysInMonth = calendar.range(of: .day, in: .month, for: targetMonth)?.count ?? 28
+        var components = calendar.dateComponents([.year, .month], from: targetMonth)
+        components.day = min(max(1, desiredDay), daysInMonth)
+        let updatedSelection = calendar.date(from: components).map { calendar.startOfDay(for: $0) } ?? targetMonth
+
+        visibleMonth = targetMonth
+        selectedDate = updatedSelection
+        scheduleEventReload()
+    }
+
+    func shiftWeek(by weeks: Int, calendar: Calendar = .current) {
+        guard weeks != 0 else { return }
+        guard let target = calendar.date(byAdding: .day, value: weeks * 7, to: selectedDate) else { return }
+        selectDate(target, calendar: calendar)
+    }
+
+    func jumpToToday(calendar: Calendar = .current) {
+        selectDate(clock(), calendar: calendar)
+    }
+
+    private func scheduleEventReload() {
+        eventReloadTask?.cancel()
+        eventReloadTask = Task { [weak self] in
+            await self?.reloadEvents()
+        }
+    }
+
+    private static func startOfMonth(for date: Date, calendar: Calendar) -> Date {
+        if let interval = calendar.dateInterval(of: .month, for: date) {
+            return interval.start
+        }
+        let components = calendar.dateComponents([.year, .month], from: date)
+        return calendar.date(from: components) ?? calendar.startOfDay(for: date)
+    }
+
+    private static func eventFetchWindow(
+        today: Date,
+        visibleMonth: Date,
+        calendar: Calendar
+    ) -> (start: Date, end: Date) {
+        let todayStart = calendar.startOfDay(for: today)
+        let todayPlus2Days = calendar.date(byAdding: .day, value: 2, to: todayStart)
+            ?? todayStart.addingTimeInterval(2 * 24 * 60 * 60)
+
+        let monthInterval = calendar.dateInterval(of: .month, for: visibleMonth)
+        let monthStart = monthInterval?.start ?? startOfMonth(for: visibleMonth, calendar: calendar)
+        let monthEnd = monthInterval?.end
+            ?? calendar.date(byAdding: .month, value: 1, to: monthStart)
+            ?? monthStart.addingTimeInterval(31 * 24 * 60 * 60)
+
+        let monthStartBuffered = calendar.date(byAdding: .day, value: -7, to: monthStart)
+            ?? monthStart.addingTimeInterval(-7 * 24 * 60 * 60)
+        let monthEndBuffered = calendar.date(byAdding: .day, value: 7, to: monthEnd)
+            ?? monthEnd.addingTimeInterval(7 * 24 * 60 * 60)
+
+        // Union the buffered month window with today..+2d so Upcoming alerts keep working across months.
+        return (min(monthStartBuffered, todayStart), max(monthEndBuffered, todayPlus2Days))
     }
 
     func reloadReminders() async {

@@ -45,6 +45,7 @@ private final class AgendaTestService: AgendaCalendarServicing {
 
     private(set) var accessRequests: [AgendaSourceKind] = []
     private(set) var loadedEventCalendarIDs: [Set<String>] = []
+    private(set) var loadedEventRanges: [(from: Date, to: Date)] = []
     private(set) var savedEvents: [AgendaEventDraft] = []
     private(set) var completedIDs: [String] = []
     private(set) var postponed: [(id: String, date: Date)] = []
@@ -65,6 +66,7 @@ private final class AgendaTestService: AgendaCalendarServicing {
 
     func loadEvents(calendarIDs: Set<String>, from: Date, to: Date) async -> [AgendaEvent] {
         loadedEventCalendarIDs.append(calendarIDs)
+        loadedEventRanges.append((from, to))
         return eventsValue
     }
 
@@ -685,5 +687,274 @@ struct AgendaCalendarWiringTests {
         #expect(next.calendars.isEmpty && next.reminderLists.isEmpty)
         #expect(service.accessRequests.isEmpty)
         next.stop()
+    }
+}
+
+@Suite("Agenda calendar month & queries", .serialized)
+@MainActor
+struct AgendaCalendarNavigationTests {
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func makeEvent(
+        id: String,
+        title: String,
+        start: Date,
+        end: Date,
+        isAllDay: Bool = false,
+        color: AgendaColor? = nil
+    ) -> AgendaEvent {
+        AgendaEvent(
+            id: id,
+            title: title,
+            start: start,
+            end: end,
+            isAllDay: isAllDay,
+            location: nil,
+            notes: nil,
+            calendarTitle: "Работа",
+            color: color,
+            url: nil,
+            meetingURL: nil
+        )
+    }
+
+    @Test func reloadEventsCoversBufferedMonthAndTodayPlusTwoDaysAcrossMonths() async throws {
+        let currentCalendar = Calendar.current
+        let baseNow = try #require(currentCalendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 10)))
+        let clock = AgendaTestClock(now: baseNow)
+        let service = AgendaTestService()
+        service.calendarsValue = [AgendaCalendar(id: "cal-1", title: "Работа", color: nil, kind: .events)]
+        let model = makeAgendaModel(clock: clock, service: service)
+        model.start()
+
+        await model.reloadEvents()
+        let todayStart = currentCalendar.startOfDay(for: baseNow)
+        let todayPlus2 = try #require(currentCalendar.date(byAdding: .day, value: 2, to: todayStart))
+
+        let decRange = try #require(service.loadedEventRanges.last)
+        let decMonthStart = try #require(currentCalendar.date(from: DateComponents(year: 2026, month: 12, day: 1)))
+        let decMonthEnd = try #require(currentCalendar.date(from: DateComponents(year: 2027, month: 1, day: 1)))
+        #expect(decRange.from <= currentCalendar.date(byAdding: .day, value: -7, to: decMonthStart)!)
+        #expect(decRange.to >= currentCalendar.date(byAdding: .day, value: 7, to: decMonthEnd)!)
+        #expect(decRange.from <= todayStart)
+        #expect(decRange.to >= todayPlus2)
+
+        model.shiftMonth(by: 3, calendar: currentCalendar)
+        await model.reloadEvents()
+        let marRange = try #require(service.loadedEventRanges.last)
+        let marMonthStart = try #require(currentCalendar.date(from: DateComponents(year: 2027, month: 3, day: 1)))
+        let marMonthEnd = try #require(currentCalendar.date(from: DateComponents(year: 2027, month: 4, day: 1)))
+        #expect(marRange.from <= todayStart)
+        #expect(marRange.to >= currentCalendar.date(byAdding: .day, value: 7, to: marMonthEnd)!)
+        #expect(marRange.from <= currentCalendar.date(byAdding: .day, value: -7, to: marMonthStart)!)
+
+        model.shiftMonth(by: -6, calendar: currentCalendar)
+        await model.reloadEvents()
+        let sepRange = try #require(service.loadedEventRanges.last)
+        let sepMonthStart = try #require(currentCalendar.date(from: DateComponents(year: 2026, month: 9, day: 1)))
+        #expect(sepRange.from <= currentCalendar.date(byAdding: .day, value: -7, to: sepMonthStart)!)
+        #expect(sepRange.to >= todayPlus2)
+        model.stop()
+    }
+
+    @Test func navigationSelectDateShiftMonthShiftWeekAndJumpToToday() async throws {
+        let currentCal = Calendar.current
+        let jan31Local = try #require(
+            currentCal.date(from: DateComponents(year: 2026, month: 1, day: 31, hour: 11, minute: 30))
+        )
+        let clock = AgendaTestClock(now: jan31Local)
+        let service = AgendaTestService()
+        service.calendarsValue = [AgendaCalendar(id: "cal-1", title: "Работа", color: nil, kind: .events)]
+        let model = makeAgendaModel(clock: clock, service: service)
+        model.start()
+        for _ in 0..<40 where service.loadedEventRanges.isEmpty {
+            await Task.yield()
+        }
+
+        #expect(currentCal.isDate(model.selectedDate, inSameDayAs: jan31Local))
+        #expect(currentCal.component(.hour, from: model.selectedDate) == 0)
+
+        // Jan 31 + 1 month clamps cleanly to Feb 28 and schedules a reload.
+        let beforeCount = service.loadedEventRanges.count
+        model.shiftMonth(by: 1, calendar: currentCal)
+        #expect(currentCal.component(.year, from: model.visibleMonth) == 2026)
+        #expect(currentCal.component(.month, from: model.visibleMonth) == 2)
+        #expect(currentCal.component(.day, from: model.visibleMonth) == 1)
+        #expect(currentCal.component(.month, from: model.selectedDate) == 2)
+        #expect(currentCal.component(.day, from: model.selectedDate) == 28)
+
+        for _ in 0..<40 where service.loadedEventRanges.count == beforeCount {
+            await Task.yield()
+        }
+        #expect(service.loadedEventRanges.count > beforeCount)
+
+        // shiftWeek crosses into March and updates visibleMonth.
+        model.shiftWeek(by: 1, calendar: currentCal)
+        #expect(currentCal.component(.month, from: model.selectedDate) == 3)
+        #expect(currentCal.component(.day, from: model.selectedDate) == 7)
+        #expect(currentCal.component(.month, from: model.visibleMonth) == 3)
+        for _ in 0..<40 where model.isLoading {
+            await Task.yield()
+        }
+        await Task.yield()
+
+        // selectDate inside same month normalizes to startOfDay without extra reload.
+        let countAfterWeek = service.loadedEventRanges.count
+        let mar15Local = try #require(
+            currentCal.date(from: DateComponents(year: 2026, month: 3, day: 15, hour: 16, minute: 45))
+        )
+        model.selectDate(mar15Local, calendar: currentCal)
+        #expect(model.selectedDate == currentCal.startOfDay(for: mar15Local))
+        await Task.yield()
+        #expect(service.loadedEventRanges.count == countAfterWeek)
+
+        // jumpToToday returns to clock() day & month and triggers reload when month changes.
+        model.jumpToToday(calendar: currentCal)
+        #expect(currentCal.isDate(model.selectedDate, inSameDayAs: jan31Local))
+        #expect(currentCal.component(.month, from: model.visibleMonth) == 1)
+        for _ in 0..<40 where service.loadedEventRanges.count == countAfterWeek {
+            await Task.yield()
+        }
+        #expect(service.loadedEventRanges.count > countAfterWeek)
+
+        // Explicit UTC calendar navigation works independently of host timezone once anchored.
+        let utc = utcCalendar
+        let jan31UTC = try #require(utc.date(from: DateComponents(year: 2026, month: 1, day: 31, hour: 23, minute: 30)))
+        model.selectDate(jan31UTC, calendar: utc)
+        #expect(model.selectedDate == utc.startOfDay(for: jan31UTC))
+        model.shiftMonth(by: 1, calendar: utc)
+        #expect(utc.component(.month, from: model.selectedDate) == 2)
+        #expect(utc.component(.day, from: model.selectedDate) == 28)
+        model.shiftWeek(by: -1, calendar: utc)
+        #expect(utc.component(.month, from: model.selectedDate) == 2)
+        #expect(utc.component(.day, from: model.selectedDate) == 21)
+
+        model.stop()
+    }
+
+    @Test func eventsOnDateCurrentEventAndEventColors() async throws {
+        let cal = utcCalendar
+        let day14 = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 10, minute: 30)))
+        let day14Start = cal.startOfDay(for: day14)
+        let day15Start = try #require(cal.date(byAdding: .day, value: 1, to: day14Start))
+
+        let red = AgendaColor(red: 1, green: 0, blue: 0)
+        let green = AgendaColor(red: 0, green: 1, blue: 0)
+        let blue = AgendaColor(red: 0, green: 0, blue: 1)
+        let yellow = AgendaColor(red: 1, green: 1, blue: 0)
+
+        let service = AgendaTestService()
+        service.calendarsValue = [AgendaCalendar(id: "cal-1", title: "Работа", color: nil, kind: .events)]
+        service.eventsValue = [
+            makeEvent(
+                id: "timed-late",
+                title: "Вечерний созвон",
+                start: day14Start.addingTimeInterval(15 * 3600),
+                end: day14Start.addingTimeInterval(16 * 3600),
+                color: yellow
+            ),
+            makeEvent(
+                id: "prev-boundary",
+                title: "Вчера до полуночи",
+                start: day14Start.addingTimeInterval(-3600),
+                end: day14Start,
+                color: red
+            ),
+            makeEvent(
+                id: "timed-active",
+                title: "Стендап",
+                start: day14Start.addingTimeInterval(10 * 3600),
+                end: day14Start.addingTimeInterval(11 * 3600),
+                color: green
+            ),
+            makeEvent(
+                id: "all-day",
+                title: "Релиз",
+                start: day14Start,
+                end: day15Start,
+                isAllDay: true,
+                color: red
+            ),
+            makeEvent(
+                id: "spanning",
+                title: "Ночной деплой",
+                start: day14Start.addingTimeInterval(-2 * 3600),
+                end: day14Start.addingTimeInterval(2 * 3600),
+                color: green
+            ),
+            makeEvent(
+                id: "timed-mid",
+                title: "Ревью",
+                start: day14Start.addingTimeInterval(12 * 3600),
+                end: day14Start.addingTimeInterval(13 * 3600),
+                color: blue
+            ),
+            makeEvent(
+                id: "next-boundary",
+                title: "Завтрашний",
+                start: day15Start,
+                end: day15Start.addingTimeInterval(3600),
+                color: yellow
+            )
+        ]
+
+        let clock = AgendaTestClock(now: day14)
+        let model = makeAgendaModel(clock: clock, service: service)
+        model.start()
+        await model.reloadEvents()
+
+        let dayEvents = model.events(on: day14, calendar: cal)
+        #expect(dayEvents.map(\.id) == ["all-day", "spanning", "timed-active", "timed-mid", "timed-late"])
+
+        let colors = model.eventColors(on: day14, calendar: cal)
+        #expect(colors == [red, green, blue])
+
+        // currentEvent skips all-day events and respects [start, end).
+        #expect(model.currentEvent()?.id == "timed-active")
+        #expect(model.currentEvent(at: day14Start.addingTimeInterval(11 * 3600)) == nil)
+        #expect(model.currentEvent(at: day14Start.addingTimeInterval(12 * 3600))?.id == "timed-mid")
+        model.stop()
+    }
+}
+
+@Suite("Agenda Russian formatting")
+struct AgendaFormatTests {
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    @Test func monthYearAndWeekdays() throws {
+        let cal = utcCalendar
+        let mondayDec14 = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 9)))
+        let sundayDec20 = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 9)))
+        let jan1 = try #require(cal.date(from: DateComponents(year: 2027, month: 1, day: 1)))
+
+        #expect(AgendaFormat.monthYearTitle(mondayDec14, calendar: cal) == "Декабрь 2026")
+        #expect(AgendaFormat.monthYearTitle(jan1, calendar: cal) == "Январь 2027")
+        #expect(AgendaFormat.weekdayShorts == ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"])
+        #expect(AgendaFormat.weekdayShort(mondayDec14, calendar: cal) == "Пн")
+        #expect(AgendaFormat.weekdayShort(sundayDec20, calendar: cal) == "Вс")
+    }
+
+    @Test func selectedDayHeaderAndRelativeAge() throws {
+        let cal = utcCalendar
+        let now = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 12)))
+        let tomorrow = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 8)))
+        let dec17 = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 18)))
+
+        #expect(AgendaFormat.selectedDayHeader(now, now: now, calendar: cal) == "Сегодня, 14 дек")
+        #expect(AgendaFormat.selectedDayHeader(tomorrow, now: now, calendar: cal) == "Завтра, 15 дек")
+        #expect(AgendaFormat.selectedDayHeader(dec17, now: now, calendar: cal) == "17 дек")
+
+        #expect(AgendaFormat.relativeAge(from: now.addingTimeInterval(-30), to: now) == "сейчас")
+        #expect(AgendaFormat.relativeAge(from: now.addingTimeInterval(-125), to: now) == "2 мин")
+        #expect(AgendaFormat.relativeAge(from: now.addingTimeInterval(-3600), to: now) == "1 ч")
+        #expect(AgendaFormat.relativeAge(from: now.addingTimeInterval(-2 * 86_400), to: now) == "2 д")
     }
 }

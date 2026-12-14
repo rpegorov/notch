@@ -31,8 +31,7 @@ struct DayView: View {
             }
         }
         .onAppear { model.refreshConnections() }
-        .frame(maxWidth: 456, alignment: .leading)
-        .frame(maxHeight: 390, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Color.primary)
     }
 }

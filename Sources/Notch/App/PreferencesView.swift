@@ -17,7 +17,15 @@ struct PreferencesView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             AppearanceSettings()
+            DisclosureGroup("Главное окно") {
+                DashboardCustomizerPopover(embedded: true)
+                    .padding(.vertical, 8)
+            }
             HUDSettings()
+            DisclosureGroup("Звук и яркость — устройства") {
+                ControlsView()
+                    .padding(.vertical, 8)
+            }
             AgendaConnections(model: hub.agenda)
             Toggle("Открывать при наведении", isOn: $hover)
             Toggle("Приглушить второстепенные события", isOn: $surface.quiet)

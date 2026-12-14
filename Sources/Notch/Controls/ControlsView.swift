@@ -6,7 +6,7 @@ import SwiftUI
 struct ControlsView: View {
     @Environment(Hub.self) private var hub
 
-    @AppStorage("style.hub") private var skin = Skin.ink
+    @AppStorage("style.hub") private var skin = Skin.obsidian
     private var model: ControlsModel { hub.controls }
 
     var body: some View {

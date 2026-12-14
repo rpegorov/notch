@@ -29,7 +29,7 @@ struct CaptureView: View {
             case .mail: CaptureMailSectionView()
             }
         }
-        .frame(width: 456, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: hub.capture.draft.noteID) { if hub.capture.draft.noteID != nil { section = .draft } }
     }
 

@@ -16,10 +16,15 @@ import Observation
     let updates = Updates()
     let surface: Surface
     let menuBar: MenuBarPreference
+    let dashboard: DashboardConfig
 
     init(defaults: UserDefaults = .standard) {
         surface = Surface(defaults: defaults)
         menuBar = MenuBarPreference(defaults: defaults)
+        dashboard = DashboardConfig(defaults: defaults)
+        dashboard.onLayoutChange = { [weak surface] in
+            surface?.onLayoutChange()
+        }
     }
     var shortcutAvailable = false
     var isOpen = false

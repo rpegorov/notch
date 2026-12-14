@@ -3,6 +3,16 @@ import Foundation
 /// Russian formatting shared by the day panel and feedback strings.
 enum AgendaFormat {
     private static let locale = Locale(identifier: "ru_RU")
+    private static let monthNames = [
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+    ]
+    private static let shortMonthNames = [
+        "янв", "фев", "мар", "апр", "мая", "июн",
+        "июл", "авг", "сен", "окт", "ноя", "дек"
+    ]
+
+    nonisolated static let weekdayShorts: [String] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
     /// Stopwatch / elapsed style: 0:07, 4:05, 1:02:03.
     nonisolated static func time(_ seconds: Double) -> String {
@@ -54,5 +64,44 @@ enum AgendaFormat {
 
     nonisolated static func historyStamp(_ date: Date, calendar: Calendar = .current) -> String {
         "\(dayLabel(date, calendar: calendar)) \(timeOfDay(date))"
+    }
+
+    nonisolated static func monthYearTitle(_ date: Date, calendar: Calendar = .current) -> String {
+        let month = calendar.component(.month, from: date)
+        let year = calendar.component(.year, from: date)
+        guard (1...12).contains(month) else { return "\(year)" }
+        return "\(monthNames[month - 1]) \(year)"
+    }
+
+    nonisolated static func weekdayShort(_ date: Date, calendar: Calendar = .current) -> String {
+        let weekday = calendar.component(.weekday, from: date)
+        return weekdayShorts[(weekday + 5) % 7]
+    }
+
+    nonisolated static func selectedDayHeader(
+        _ date: Date,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
+        let day = calendar.component(.day, from: date)
+        let month = calendar.component(.month, from: date)
+        let datePart = (1...12).contains(month) ? "\(day) \(shortMonthNames[month - 1])" : "\(day)"
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "Сегодня, \(datePart)"
+        }
+        let todayStart = calendar.startOfDay(for: now)
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: todayStart),
+           calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "Завтра, \(datePart)"
+        }
+        return datePart
+    }
+
+    nonisolated static func relativeAge(from date: Date, to now: Date = Date()) -> String {
+        let elapsed = max(0, now.timeIntervalSince(date))
+        if elapsed < 60 { return "сейчас" }
+        if elapsed < 3600 { return "\(Int(elapsed / 60)) мин" }
+        if elapsed < 86_400 { return "\(Int(elapsed / 3600)) ч" }
+        return "\(Int(elapsed / 86_400)) д"
     }
 }

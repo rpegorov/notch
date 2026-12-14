@@ -2,19 +2,37 @@ import Foundation
 import Testing
 @testable import Notch
 
+@Test func skinsAndShouldersCatalog() {
+    #expect(Skin.featured == [.obsidian, .glass, .light])
+    #expect(Skin.additional.count == 11)
+    #expect(Skin.allCases.count == 14)
+
+    #expect(MusicIndicator.line.shoulder == 36)
+    #expect(MusicIndicator.ring.shoulder == 36)
+    #expect(MusicIndicator.bar.shoulder == 36)
+    #expect(MusicIndicator.islands.shoulder == 44)
+    #expect(MusicIndicator.spectrum.shoulder == 54)
+}
+
 @Test func compactMusicFitsAroundCamera() {
-    let edge = TopEdge(frame: CGRect(x: 100, y: 50, width: 1440, height: 900),
-                       inset: 32, leftEnd: 726, rightStart: 914)
+    let edge = TopEdge(
+        frame: CGRect(x: 100, y: 50, width: 1440, height: 900),
+        inset: 32,
+        leftEnd: 726,
+        rightStart: 914
+    )
     for skin in Skin.allCases {
         for style in MusicIndicator.allCases where style != .hidden {
             let indicator = style.resolved(for: skin)
             #expect(indicator != .automatic && indicator != .hidden)
             let compact = edge.rect(.idle, shoulder: indicator.shoulder)
-            #expect(compact.minX + indicator.shoulder == 726)
-            #expect(compact.maxX - indicator.shoulder == 914)
+            #expect(compact.minX + NotchShape.closedEarFillet + indicator.shoulder == 726)
+            #expect(compact.maxX - NotchShape.closedEarFillet - indicator.shoulder == 914)
             #expect(compact.maxY == 950)
-            #expect(compact.height > edge.inset)
-            #expect(edge.rect(.mini, shoulder: indicator.shoulder).width >= compact.width)
+            #expect(compact.height == edge.inset)
+            let mini = edge.rect(.mini, shoulder: indicator.shoulder)
+            #expect(mini.width >= compact.width)
+            #expect(mini.height == edge.inset + 124)
         }
     }
     #expect(edge.rect(.idle).width == 188)

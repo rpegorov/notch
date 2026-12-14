@@ -43,18 +43,70 @@ struct TopEdge {
 
     var cameraWidth: CGFloat { max(84, (rightStart ?? 0) - (leftEnd ?? 0)) }
 
-    func rect(_ mode: Surface.Mode, shoulder: CGFloat = 0) -> CGRect {
+    func effectiveHUDStyle(_ style: HUDStyle = .current) -> HUDStyle {
+        if style == .inline && inset < 24 {
+            return .pill
+        }
+        return style
+    }
+
+    func rect(
+        _ mode: Surface.Mode,
+        shoulder: CGFloat = 0,
+        hubSize: CGSize = CGSize(width: 920, height: 258),
+        hudStyle: HUDStyle? = nil
+    ) -> CGRect {
         let raw: CGSize
         switch mode {
         case .idle:
-            raw = .init(width: cameraWidth + 2 * shoulder, height: shoulder > 0 ? max(inset, 30) + 4 : max(inset, 5))
-        case .mini: raw = .init(width: max(380, cameraWidth + 2 * shoulder), height: max(inset, 30) + 154)
-        case .quick: raw = .init(width: 336, height: 262)
-        case .hub: raw = .init(width: 496, height: 462 + inset)
+            if shoulder > 0 {
+                raw = .init(
+                    width: cameraWidth + 2 * shoulder + 2 * NotchShape.closedEarFillet,
+                    height: max(inset, 30)
+                )
+            } else {
+                raw = .init(width: cameraWidth, height: max(inset, 5))
+            }
+        case .mini:
+            raw = .init(
+                width: max(356, cameraWidth + 2 * shoulder) + 2 * NotchShape.closedEarFillet,
+                height: max(inset, 30) + 124
+            )
+        case .quick:
+            raw = .init(width: 336, height: 262)
+        case .hub:
+            raw = .init(
+                width: hubSize.width + 2 * NotchShape.expandedEarFillet,
+                height: hubSize.height + max(inset, 34)
+            )
         case .card(let event):
-            let size = event.hud == nil ? CGSize(width: 348, height: 64) : HUDStyle.current.size
-            raw = .init(width: size.width, height: size.height + inset)
-        case .drop: raw = .init(width: 410, height: 118 + inset)
+            if event.hud != nil {
+                let style = effectiveHUDStyle(hudStyle ?? .current)
+                switch style {
+                case .inline:
+                    raw = .init(
+                        width: cameraWidth + 2 * style.earWidth + 2 * NotchShape.closedEarFillet,
+                        height: max(inset, 32)
+                    )
+                case .pill:
+                    raw = .init(width: 216, height: 34)
+                case .bottomBar:
+                    raw = .init(
+                        width: max(cameraWidth + 24, 224) + 2 * NotchShape.closedEarFillet,
+                        height: max(inset, 28) + 20
+                    )
+                }
+            } else {
+                raw = .init(
+                    width: 348 + 2 * NotchShape.closedEarFillet,
+                    height: 64 + inset
+                )
+            }
+        case .drop:
+            raw = .init(
+                width: 410 + 2 * NotchShape.expandedEarFillet,
+                height: 118 + inset
+            )
         }
         let width = min(raw.width, frame.width)
         let height = min(raw.height, frame.height)
@@ -94,6 +146,10 @@ struct TopEdge {
         panel.closeHub = { [weak self] in self?.close() }
         surface.change = { [weak self] in self?.display($0) }
         surface.dismiss = { [weak self] in self?.close() }
+        surface.onLayoutChange = { [weak self] in
+            guard let self, self.hub.surface.mode == .hub else { return }
+            self.display(.hub)
+        }
     }
 
     private func setMenuBarIcon(_ visible: Bool) {
@@ -112,6 +168,10 @@ struct TopEdge {
 
     func install() {
         hub.menuBar.bind { [weak self] in self?.setMenuBarIcon($0) }
+        hub.dashboard.onLayoutChange = { [weak self] in
+            guard let self, self.hub.surface.mode == .hub else { return }
+            self.display(.hub)
+        }
         keyboard = Keyboard { [weak self] in self?.toggle() }
         hub.shortcutAvailable = keyboard?.register() == true
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -195,7 +255,14 @@ struct TopEdge {
         hub.surface.screenInset = edge.inset
         hub.isOpen = mode == .hub
         hub.surface.cameraWidth = edge.cameraWidth
-        var rect = edge.rect(mode, shoulder: hub.surface.musicShoulder)
+        let hubSize = hub.dashboard.contentSize(for: hub.surface.section)
+        let hudStyle = HUDStyle.current
+        var rect = edge.rect(
+            mode,
+            shoulder: hub.surface.musicShoulder,
+            hubSize: hubSize,
+            hudStyle: hudStyle
+        )
         if mode == .quick {
             hub.surface.screenInset = 0
             let status = item?.button?.window?.frame
@@ -203,10 +270,14 @@ struct TopEdge {
             rect.origin.x = max(s.frame.minX, min(anchor - rect.width / 2, s.frame.maxX - rect.width))
             rect.origin.y = (status?.minY ?? s.visibleFrame.maxY) - rect.height - 4
         }
-        if case .card(let item) = mode, item.hud != nil, HUDPosition.current != .notch {
-            let visible = s.visibleFrame.intersection(s.frame.insetBy(dx: 0, dy: edge.inset))
-            rect = HUDPosition.current.rect(size: HUDStyle.current.size, visible: visible)
-            hub.surface.screenInset = 0
+        if case .card(let item) = mode, item.hud != nil {
+            let effectiveStyle = edge.effectiveHUDStyle(hudStyle)
+            if effectiveStyle == .pill {
+                let position = HUDPosition.current == .notch ? .floating : HUDPosition.current
+                let visible = s.visibleFrame.intersection(s.frame.insetBy(dx: 0, dy: edge.inset))
+                rect = position.rect(size: CGSize(width: 216, height: 34), visible: visible)
+                hub.surface.screenInset = 0
+            }
         }
         if offscreen {
             rect.origin.x = (NSScreen.screens.map { $0.frame.minX }.min() ?? 0) - 4096
