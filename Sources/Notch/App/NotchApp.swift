@@ -81,6 +81,9 @@ import AppKit
             UserDefaults.standard.setVolatileDomain([
                 "hud.style": HUDStyle.inline.rawValue,
                 "hud.position": HUDPosition.notch.rawValue,
+                "style.notch": Skin.obsidian.rawValue,
+                "style.hub": Skin.obsidian.rawValue,
+                "style.menu": Skin.obsidian.rawValue,
                 "style.indicator": MusicIndicator.automatic.rawValue,
                 "expandOnHover": true,
                 "autoHideOnMouseExit": true,
