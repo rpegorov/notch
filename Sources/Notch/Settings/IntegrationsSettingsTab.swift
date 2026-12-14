@@ -5,7 +5,7 @@ struct IntegrationsSettingsTab: View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsSectionCard(
                 "Источники и агенты",
-                subtitle: "Управление плеерами, системными баннерами и запросами Orca / Claude / Codex."
+                subtitle: "Управление плеерами и запросами Orca / Claude / Codex."
             ) {
                 IntegrationSettings()
             }

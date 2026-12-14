@@ -8,7 +8,6 @@ struct IntegrationSettings: View {
     @AppStorage("sshAlias") private var alias = ""
     @AppStorage("externalMedia") private var external = false
     @AppStorage("showVolumes") private var volumes = false
-    @AppStorage("mirror") private var mirror = false
     var body: some View {
         Group {
             Toggle("Показывать подключение дисков", isOn: $volumes)
@@ -17,10 +16,6 @@ struct IntegrationSettings: View {
             }))
             Toggle("Медиаплееры браузеров и IINA", isOn: $external)
                 .onChange(of: external) { hub.bridge.restart() }
-            Toggle("Зеркалировать видимые баннеры", isOn: $mirror)
-                .onChange(of: mirror) { hub.mirror.restart() }
-            Text("Для баннеров разрешите Notch в разделе «Универсальный доступ». Текст хранится до выхода.")
-                .font(.caption).foregroundStyle(.secondary)
             Toggle("Локальные запросы агентов", isOn: $local)
                 .onChange(of: local) { hub.hooks.restart() }
             HStack {

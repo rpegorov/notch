@@ -1,8 +1,11 @@
 import SwiftUI
+import ApplicationServices
 
 struct NotificationsSettingsTab: View {
     @Environment(Hub.self) private var hub
     @AppStorage("style.notch") private var notchSkin = Skin.obsidian
+    @AppStorage("mirror") private var mirror = false
+    @State private var accessibilityTrusted = AXIsProcessTrusted()
 
     var body: some View {
         @Bindable var agenda = hub.agenda
@@ -11,6 +14,50 @@ struct NotificationsSettingsTab: View {
         let surface = hub.surface
 
         VStack(alignment: .leading, spacing: 14) {
+            SettingsSectionCard(
+                "Системные уведомления в чёлке",
+                subtitle: "Notch показывает копию видимых баннеров macOS в чёлке и в колонке «Уведомления»."
+            ) {
+                SettingsToggleRow("Зеркалировать видимые баннеры", isOn: $mirror)
+                    .onChange(of: mirror) { _, enabled in
+                        accessibilityTrusted = BannerMirror.isTrusted
+                        hub.mirror.restart(promptForAccess: enabled)
+                    }
+
+                if mirror {
+                    Divider()
+                    if accessibilityTrusted {
+                        Label("Универсальный доступ выдан — баннеры появятся автоматически.", systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.mint)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Нужно разрешение «Универсальный доступ»", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Text("Включите Notch в списке системных настроек — доступ подхватится без перезапуска.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("Открыть «Универсальный доступ»") {
+                                BannerMirror.openAccessibilitySettings()
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+            .task(id: mirror) {
+                guard mirror else { return }
+                while !Task.isCancelled {
+                    let trusted = BannerMirror.isTrusted
+                    if trusted != accessibilityTrusted {
+                        accessibilityTrusted = trusted
+                        if trusted { hub.mirror.restart() }
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+
             SettingsSectionCard(
                 "Таймер до встречи в чёлке",
                 subtitle: "Когда подходит время события из Календаря, в чёлке появляется круговой таймер с обратным отсчётом."

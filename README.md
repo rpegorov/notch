@@ -37,7 +37,7 @@ Click the display cutout or press **Option-Command-N** to open Hub. The menu bar
 | Decisions | View a concrete request and return a single decision or a text answer | Opt-in per-host helper for Codex, Claude Code, OpenCode or explicit questions |
 | Day | Calendar, reminders, meeting links, Pomodoro, timers and stopwatch | EventKit permissions for calendar and reminder data |
 | Capture | Recover a draft, search, create or append notes, inspect recent unread mail | Drafta MCP, or Apple Notes and Mail with Automation |
-| Inbox | In-memory cards, source filtering, snooze and delivery rules | Optional Accessibility access for visible system banners |
+| Inbox | In-memory cards, source filtering, snooze and delivery rules, mirrored system banners | Optional Accessibility access for visible system banners, enabled in Settings → Календарь и звук |
 
 See [integration setup](Integrations/README.md), [validation and manual checks](Tests/README.md) and the [theme studio](Design/Studio.html) ([themes](Design/Studio.png), [music controls](Design/Music.png)) and [original design comparison](Design/Notch.html) (download and open locally).
 
