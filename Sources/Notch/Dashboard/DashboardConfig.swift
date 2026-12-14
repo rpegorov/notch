@@ -86,6 +86,10 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         }
     }
 
+    private(set) var notificationChannels: Set<Channel>
+
+    static let defaultNotificationChannels: Set<Channel> = [.agents, .day, .banners, .disks]
+
     @ObservationIgnored var onLayoutChange: () -> Void = {}
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var isResetting = false
@@ -97,6 +101,7 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         static let hideTransientHUDInNotifications = "dashboard.hideTransientHUDInNotifications"
         static let showRemindersInAgenda = "dashboard.showRemindersInAgenda"
         static let showPastEvents = "dashboard.showPastEvents"
+        static let notificationChannels = "dashboard.notificationChannels"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -107,6 +112,7 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         self.hideTransientHUDInNotifications = defaults.object(forKey: Keys.hideTransientHUDInNotifications) as? Bool ?? true
         self.showRemindersInAgenda = defaults.object(forKey: Keys.showRemindersInAgenda) as? Bool ?? true
         self.showPastEvents = defaults.object(forKey: Keys.showPastEvents) as? Bool ?? true
+        self.notificationChannels = Self.loadNotificationChannels(defaults: defaults)
     }
 
     var activeWidgets: [DashboardWidget] {
@@ -149,6 +155,29 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         onLayoutChange()
     }
 
+    func isNotificationChannelEnabled(_ channel: Channel) -> Bool {
+        notificationChannels.contains(channel)
+    }
+
+    func setNotificationChannel(_ channel: Channel, enabled value: Bool) {
+        if value {
+            guard notificationChannels.insert(channel).inserted else { return }
+        } else {
+            guard notificationChannels.remove(channel) != nil else { return }
+        }
+        defaults.set(notificationChannels.map(\.rawValue).sorted(), forKey: Keys.notificationChannels)
+    }
+
+    func showsInNotifications(_ item: Activity) -> Bool {
+        if hideTransientHUDInNotifications && (item.hud != nil || !item.includeInNotifications) {
+            return false
+        }
+        if item.symbol == "exclamationmark.triangle" || item.symbol == "lock.fill" {
+            return true
+        }
+        return notificationChannels.contains(item.channel)
+    }
+
     func resetDefaults() {
         isResetting = true
         order = DashboardWidget.allCases
@@ -157,6 +186,7 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         hideTransientHUDInNotifications = true
         showRemindersInAgenda = true
         showPastEvents = true
+        notificationChannels = Self.defaultNotificationChannels
         isResetting = false
         persistAll()
         onLayoutChange()
@@ -195,6 +225,7 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         defaults.set(hideTransientHUDInNotifications, forKey: Keys.hideTransientHUDInNotifications)
         defaults.set(showRemindersInAgenda, forKey: Keys.showRemindersInAgenda)
         defaults.set(showPastEvents, forKey: Keys.showPastEvents)
+        defaults.set(notificationChannels.map(\.rawValue).sorted(), forKey: Keys.notificationChannels)
     }
 
     private static func normalizeOrder(_ rawValues: [String]?) -> [DashboardWidget] {
@@ -216,5 +247,12 @@ enum CalendarDisplayMode: String, CaseIterable, Identifiable, Codable, Sendable 
         }
         let parsed = Set(rawValues.compactMap(DashboardWidget.init(rawValue:)))
         return parsed.isEmpty ? Set(DashboardWidget.allCases) : parsed
+    }
+
+    private static func loadNotificationChannels(defaults: UserDefaults) -> Set<Channel> {
+        guard let rawValues = defaults.array(forKey: Keys.notificationChannels) as? [NSNumber] else {
+            return defaultNotificationChannels
+        }
+        return Set(rawValues.compactMap { Channel(rawValue: $0.int32Value) })
     }
 }

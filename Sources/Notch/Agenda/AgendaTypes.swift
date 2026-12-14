@@ -1,5 +1,39 @@
 import Foundation
 
+/// Lead time before a meeting when the countdown timer and alert activate.
+enum MeetingLeadMinutes: Int, CaseIterable, Identifiable, Codable, Sendable {
+    case five = 5
+    case ten = 10
+    case fifteen = 15
+
+    var id: Int { rawValue }
+    var title: String { "\(rawValue) мин" }
+    var seconds: TimeInterval { TimeInterval(rawValue * 60) }
+}
+
+/// Active meeting countdown displayed inside the closed notch before start.
+struct ActiveMeetingCountdown: Equatable, Sendable {
+    let event: AgendaEvent
+    let leadSeconds: TimeInterval
+    let remaining: TimeInterval
+
+    var key: String {
+        "\(event.id)-\(Int(event.start.timeIntervalSince1970))"
+    }
+
+    var progress: Double {
+        min(1, max(0, remaining / max(1, leadSeconds)))
+    }
+
+    var isUrgent: Bool {
+        remaining <= 120
+    }
+
+    var countdownText: String {
+        AgendaFormat.countdown(remaining)
+    }
+}
+
 /// Access state for one EventKit source.
 enum AgendaAccess: String, Sendable {
     case notDetermined

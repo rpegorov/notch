@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 struct NotchRoot: View {
     @Environment(Hub.self) private var hub
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @AppStorage("expandOnHover") private var expandOnHover = false
     @AppStorage("hud.motion") private var hudMotion = HUDMotion.smooth
     @AppStorage("hud.style") private var hudStyleRaw = HUDStyle.inline.rawValue
     @AppStorage("hud.tint") private var hudTint = HUDTint.auto
@@ -12,8 +11,15 @@ struct NotchRoot: View {
     @AppStorage("style.hub") private var hubSkin = Skin.obsidian
     @AppStorage("style.menu") private var menuSkin = Skin.obsidian
     @AppStorage("style.indicator") private var choice = MusicIndicator.automatic
-    @State private var hovering = false
+    @AppStorage(MediaModel.pausedHideMinutesKey) private var pausedHideMinutes = MediaModel.defaultPausedHideMinutes
     @State private var dragTarget = false
+    @State private var pausedCheckNow = Date()
+
+    private struct PausedHideSchedule: Equatable {
+        let playerID: String
+        let anchor: Date
+        let minutes: Int
+    }
 
     private var hudStyle: HUDStyle {
         HUDStyle.resolve(rawValue: hudStyleRaw)
@@ -23,12 +29,27 @@ struct NotchRoot: View {
         let _ = hudTint
         let active = hub.media.resolveActive(externalPlayers: hub.external.players)
         let playing = active.flatMap { $0.isPlaying && $0.hasTrack ? TrackIdentity($0) : nil }
+        let now = max(Date(), pausedCheckNow)
+        let pausedTimeout = TimeInterval(max(0, pausedHideMinutes) * 60)
+        let musicVisibleInNotch = active?.isVisibleInNotch(now: now, pausedTimeout: pausedTimeout) == true
+        let pausedSchedule: PausedHideSchedule? = {
+            guard let active, active.hasTrack, !active.isPlaying, pausedHideMinutes > 0 else { return nil }
+            let anchor = active.pausedSince ?? active.updated
+            guard now.timeIntervalSince(anchor) < pausedTimeout else { return nil }
+            return PausedHideSchedule(playerID: active.id, anchor: anchor, minutes: pausedHideMinutes)
+        }()
         let surface = hub.surface
         let isLevel: Bool = if case .card(let item) = surface.mode { item.hud != nil } else { false }
         let effectiveHUDStyle: HUDStyle = (hudStyle == .inline && surface.screenInset < 24) ? .pill : hudStyle
         let indicator = choice.resolved(for: notchSkin)
-        let showMusic = active?.hasTrack == true && indicator != .hidden && !surface.privateMode
+        let showMusic = musicVisibleInNotch && indicator != .hidden && !surface.privateMode
             && !surface.suspended && surface.rules[.media] == .card
+        let activeCountdown = (!surface.privateMode && !surface.suspended)
+            ? hub.agenda.activeMeetingCountdown()
+            : nil
+        let activeShoulder: CGFloat = activeCountdown != nil
+            ? MeetingCountdownNotch.shoulder
+            : (showMusic ? indicator.shoulder : 0)
         let skin = surface.mode == .hub
             ? hubSkin
             : surface.mode == .quick
@@ -39,7 +60,13 @@ struct NotchRoot: View {
         ZStack(alignment: .top) {
             switch surface.mode {
             case .idle:
-                idleView(active: active, showMusic: showMusic, indicator: indicator, musicHeight: musicHeight)
+                idleView(
+                    active: active,
+                    activeCountdown: activeCountdown,
+                    showMusic: showMusic,
+                    indicator: indicator,
+                    musicHeight: musicHeight
+                )
             case .quick:
                 QuickMenu(skin: menuSkin)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -112,9 +139,9 @@ struct NotchRoot: View {
             }
         }
         .animation(reduce ? nil : (isLevel ? hudMotion.animation : .snappy(duration: 0.18)), value: surface.mode)
-        .onChange(of: showMusic ? indicator.shoulder : 0, initial: true) { _, width in
+        .onChange(of: activeShoulder, initial: true) { _, width in
             surface.musicShoulder = width
-            if width == 0 && surface.mode == .mini { surface.dismiss() }
+            if !showMusic && surface.mode == .mini { surface.dismiss() }
         }
         .onChange(of: playing, initial: true) {
             guard let playing, let active else { return }
@@ -125,8 +152,19 @@ struct NotchRoot: View {
                 section: .now,
                 priority: 4,
                 source: "media.track",
-                track: playing
+                track: playing,
+                includeInNotifications: false
             ))
+        }
+        .task(id: pausedSchedule) {
+            guard let schedule = pausedSchedule else { return }
+            let deadline = schedule.anchor.addingTimeInterval(TimeInterval(schedule.minutes * 60))
+            let remaining = deadline.timeIntervalSinceNow
+            if remaining > 0 {
+                try? await Task.sleep(for: .seconds(remaining + 0.1))
+            }
+            guard !Task.isCancelled else { return }
+            pausedCheckNow = Date()
         }
         .preferredColorScheme(skin.scheme)
         .onDrop(of: [.fileURL, .url, .image, .text], isTargeted: $dragTarget) { providers in
@@ -139,17 +177,25 @@ struct NotchRoot: View {
     @ViewBuilder
     private func idleView(
         active: UnifiedPlayer?,
+        activeCountdown: ActiveMeetingCountdown?,
         showMusic: Bool,
         indicator: MusicIndicator,
         musicHeight: CGFloat
     ) -> some View {
         let surface = hub.surface
+        let idleShape = NotchShape(
+            topCornerRadius: NotchShape.closedEarFillet,
+            bottomCornerRadius: min(14, notchSkin.radius)
+        )
         Group {
-            if let active, showMusic {
-                let idleShape = NotchShape(
-                    topCornerRadius: NotchShape.closedEarFillet,
-                    bottomCornerRadius: min(14, notchSkin.radius)
-                )
+            if let activeCountdown {
+                MeetingCountdownNotch(countdown: activeCountdown, skin: notchSkin, gap: surface.cameraWidth)
+                    .frame(height: musicHeight)
+                    .padding(.horizontal, NotchShape.closedEarFillet)
+                    .background { notchShellFill(notchSkin, shape: idleShape) }
+                    .overlay { notchShellBorder(notchSkin, shape: idleShape) }
+                    .clipShape(idleShape)
+            } else if let active, showMusic {
                 MusicNotch(player: active, skin: notchSkin, indicator: indicator, gap: surface.cameraWidth)
                     .frame(height: musicHeight)
                     .padding(.horizontal, NotchShape.closedEarFillet)
@@ -170,14 +216,6 @@ struct NotchRoot: View {
                     .onTapGesture { surface.open(.now) }
                     .accessibilityLabel("Открыть Notch")
             }
-        }
-        .onHover { hovering = $0 }
-        .onDisappear { hovering = false }
-        .task(id: hovering) {
-            guard expandOnHover && hovering else { return }
-            try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled, hovering, surface.mode == .idle else { return }
-            if showMusic { surface.transition(.mini) } else { surface.open(.now) }
         }
     }
 
@@ -508,7 +546,7 @@ struct WorkspaceView: View {
             .accessibilityLabel("Настроить колонки")
 
             Button {
-                surface.open(surface.section == .settings ? .now : .settings)
+                hub.openSettings()
             } label: {
                 let isSettings = surface.section == .settings
                 Image(systemName: "gearshape")
@@ -519,7 +557,7 @@ struct WorkspaceView: View {
                     .clipShape(Capsule())
                     .contentShape(Capsule())
             }
-            .help("Настройки")
+            .help("Настройки (⌘,)")
             .accessibilityLabel("Настройки")
 
             Button {
@@ -656,8 +694,11 @@ struct InboxView: View {
     @Environment(Hub.self) private var hub
     var body: some View {
         let surface = hub.surface
+        let filteredHistory = surface.history.history.filter { item in
+            hub.dashboard.showsInNotifications(item) && (filter == nil || item.channel == filter)
+        }
         VStack(spacing: 12) {
-            if surface.history.history.isEmpty {
+            if filteredHistory.isEmpty {
                 ContentUnavailableView("Новых событий нет", systemImage: "bell")
             } else {
                 HStack {
@@ -670,7 +711,7 @@ struct InboxView: View {
                     Spacer()
                     Button("Очистить") { surface.clearHistory() }
                 }
-                ForEach(surface.history.history.filter { filter == nil || $0.channel == filter }) { item in
+                ForEach(filteredHistory) { item in
                     HStack {
                         Button {
                             if item.section == .inbox { surface.history.remove(item) }

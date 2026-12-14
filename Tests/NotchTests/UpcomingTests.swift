@@ -16,3 +16,28 @@ import Testing
     #expect(items.map(\.due) == [now.addingTimeInterval(20), now.addingTimeInterval(60)])
     #expect(items.map(\.card.title) == ["A", "Meeting"])
 }
+
+@Test func upcomingRespectsConfigurableLeadTime() {
+    let now = Date(timeIntervalSinceReferenceDate: 2_000)
+    let event = AgendaEvent(
+        id: "ev-lead",
+        title: "Синк",
+        start: now.addingTimeInterval(900),
+        end: now.addingTimeInterval(2700),
+        isAllDay: false,
+        location: nil,
+        notes: nil,
+        calendarTitle: "Работа",
+        color: nil,
+        url: nil,
+        meetingURL: nil
+    )
+
+    let five = UpcomingItem.plan(events: [event], reminders: [], now: now, leadSeconds: MeetingLeadMinutes.five.seconds)
+    let ten = UpcomingItem.plan(events: [event], reminders: [], now: now, leadSeconds: MeetingLeadMinutes.ten.seconds)
+    let fifteen = UpcomingItem.plan(events: [event], reminders: [], now: now, leadSeconds: MeetingLeadMinutes.fifteen.seconds)
+
+    #expect(five.first?.due == now.addingTimeInterval(600))
+    #expect(ten.first?.due == now.addingTimeInterval(300))
+    #expect(fifteen.first?.due == now)
+}

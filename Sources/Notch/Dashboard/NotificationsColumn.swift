@@ -14,9 +14,8 @@ struct NotificationsColumn: View {
     }
 
     private var visibleItems: [Activity] {
-        let hideHUD = hub.dashboard.hideTransientHUDInNotifications
         return hub.surface.history.history.filter { item in
-            if hideHUD && item.hud != nil { return false }
+            guard hub.dashboard.showsInNotifications(item) else { return false }
             switch filter {
             case .all: return true
             case .agents: return item.channel == .agents

@@ -8,14 +8,30 @@ struct UpcomingItem: Equatable {
     let latest: Date
     let card: Activity
 
-    static func plan(events: [AgendaEvent], reminders: [AgendaReminder], now: Date) -> [Self] {
+    static func plan(
+        events: [AgendaEvent],
+        reminders: [AgendaReminder],
+        now: Date,
+        leadSeconds: TimeInterval = 300
+    ) -> [Self] {
+        let lead = max(60, leadSeconds)
         let meetings = events.compactMap { event -> Self? in
             guard !event.isAllDay, event.start > now else { return nil }
             let key = "event-\(event.id)-\(event.start.timeIntervalSince1970)"
-            return Self(kind: .events, key: key, due: event.start.addingTimeInterval(-300), latest: event.start,
-                        card: Activity(symbol: "calendar", title: event.title,
-                                       detail: event.start.formatted(date: .omitted, time: .shortened) + " · " + event.calendarTitle,
-                                       section: .day, priority: 2, source: key))
+            return Self(
+                kind: .events,
+                key: key,
+                due: event.start.addingTimeInterval(-lead),
+                latest: event.start,
+                card: Activity(
+                    symbol: "calendar",
+                    title: event.title,
+                    detail: event.start.formatted(date: .omitted, time: .shortened) + " · " + event.calendarTitle,
+                    section: .day,
+                    priority: 2,
+                    source: key
+                )
+            )
         }
         let tasks = reminders.compactMap { reminder -> Self? in
             guard let due = reminder.due, due.addingTimeInterval(60) > now else { return nil }
@@ -34,6 +50,7 @@ struct UpcomingItem: Equatable {
     private var seen: [String: Date] = [:]
     private var timer: Task<Void, Never>?
     private var isRunning = false
+    var onAlert: ((AlertSoundCategory) -> Void)?
     init(agenda: AgendaModel, surface: Surface) {
         self.agenda = agenda
         self.surface = surface
@@ -57,7 +74,15 @@ struct UpcomingItem: Equatable {
     private func observe() {
         guard isRunning else { return }
         let items = withObservationTracking {
-            UpcomingItem.plan(events: agenda.events, reminders: agenda.reminders, now: Date())
+            let _ = agenda.meetingAlerts
+            let _ = agenda.meetingCountdownInNotch
+            let _ = agenda.reminderAlerts
+            return UpcomingItem.plan(
+                events: agenda.events,
+                reminders: agenda.reminders,
+                now: Date(),
+                leadSeconds: agenda.meetingLeadMinutes.seconds
+            )
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -71,11 +96,19 @@ struct UpcomingItem: Equatable {
                 seen = seen.filter { $0.value > now }
                 guard item.due <= now, now < item.latest, seen[item.key] == nil else { continue }
                 seen[item.key] = item.latest
-                let enabled = switch item.kind {
-                case .events: agenda.meetingAlerts && !agenda.needsCalendarAccess
-                case .reminders: agenda.reminderAlerts && !agenda.needsReminderAccess
+                switch item.kind {
+                case .events:
+                    if agenda.meetingAlerts && !agenda.needsCalendarAccess {
+                        agenda.advance(to: now)
+                        surface.receive(item.card)
+                        onAlert?(.calendar)
+                    }
+                case .reminders:
+                    if agenda.reminderAlerts && !agenda.needsReminderAccess {
+                        surface.receive(item.card)
+                        onAlert?(.reminders)
+                    }
                 }
-                if enabled { surface.receive(item.card) }
             }
         }
     }

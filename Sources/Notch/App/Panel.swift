@@ -3,12 +3,49 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private final class NotchHost<Content: View>: NSHostingView<Content> {
+    var onHoverChanged: (Bool) -> Void = { _ in }
+    private var hoverTrackingArea: NSTrackingArea?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea {
+            removeTrackingArea(hoverTrackingArea)
+        }
+        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        if let window, window.frame.contains(NSEvent.mouseLocation) {
+            options.insert(.assumeInside)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: options,
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        onHoverChanged(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHoverChanged(false)
+    }
 }
 
 final class NotchPanel: NSPanel {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command && event.charactersIgnoringModifiers == "," {
+            openSettings()
+            return true
+        }
+        if flags == .command,
            let editor = firstResponder as? NSTextView {
             switch Int(event.keyCode) {
             case 0: editor.selectAll(nil)
@@ -27,6 +64,7 @@ final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { allowsKeyInput }
     override var canBecomeMain: Bool { false }
     var closeHub: () -> Void = {}
+    var openSettings: () -> Void = {}
     override func cancelOperation(_ sender: Any?) { closeHub() }
 }
 
@@ -125,6 +163,33 @@ struct TopEdge {
     private var keyboard: Keyboard?
     private var dragObserver: Any?
     private var item: NSStatusItem?
+    private var hoverTask: Task<Void, Never>?
+    private var autoHideTask: Task<Void, Never>?
+
+    enum AutoHideDecision: Equatable {
+        case ignore
+        case deferWhileBusy
+        case close
+    }
+
+    nonisolated static func autoHideDecision(
+        offscreen: Bool,
+        enabled: Bool,
+        mode: Surface.Mode,
+        pointerInsidePanel: Bool,
+        isEditingText: Bool,
+        hasTransientOverlay: Bool,
+        mouseButtonsPressed: Bool
+    ) -> AutoHideDecision {
+        guard !offscreen, enabled, mode == .hub || mode == .mini,
+              !pointerInsidePanel, !isEditingText else {
+            return .ignore
+        }
+        if hasTransientOverlay || mouseButtonsPressed {
+            return .deferWhileBusy
+        }
+        return .close
+    }
 
     init(hub: Hub, offscreen: Bool = false) {
         self.offscreen = offscreen
@@ -142,8 +207,13 @@ struct TopEdge {
         panel.level = .init(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.animationBehavior = .none
-        panel.contentView = NotchHost(rootView: NotchRoot().environment(hub))
+        let host = NotchHost(rootView: NotchRoot().environment(hub))
+        host.onHoverChanged = { [weak self] hovering in
+            self?.handleNotchHover(hovering)
+        }
+        panel.contentView = host
         panel.closeHub = { [weak self] in self?.close() }
+        panel.openSettings = { [weak self] in self?.hub.openSettings() }
         surface.change = { [weak self] in self?.display($0) }
         surface.dismiss = { [weak self] in self?.close() }
         surface.onLayoutChange = { [weak self] in
@@ -241,11 +311,100 @@ struct TopEdge {
     }
 
     func close() {
+        autoHideTask?.cancel()
+        autoHideTask = nil
         hub.surface.transition(.idle)
         if panel.isKeyWindow { panel.resignKey() }
     }
 
+    private var hasTransientOverlay: Bool {
+        panel.attachedSheet != nil
+            || (panel.childWindows ?? []).contains(where: \.isVisible)
+            || NSApp.windows.contains {
+                $0 !== panel && $0.isVisible && $0.level.rawValue >= NSWindow.Level.popUpMenu.rawValue
+            }
+    }
+
+    private func handleNotchHover(_ hovering: Bool) {
+        hoverTask?.cancel()
+        hoverTask = nil
+        if hovering {
+            autoHideTask?.cancel()
+            autoHideTask = nil
+            guard !offscreen, hub.surface.mode == .idle else { return }
+            let expandOnHover = UserDefaults.standard.object(forKey: "expandOnHover") as? Bool ?? true
+            guard expandOnHover else { return }
+            let storedDelay = UserDefaults.standard.double(forKey: "hoverOpenDelay")
+            let delay = (0.3...1.5).contains(storedDelay) ? storedDelay : 0.6
+            hoverTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(delay))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled,
+                      let self,
+                      self.hub.surface.mode == .idle,
+                      NSEvent.pressedMouseButtons == 0,
+                      self.panel.frame.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) else {
+                    return
+                }
+                self.hub.surface.open(.now)
+            }
+        } else {
+            scheduleAutoHide()
+        }
+    }
+
+    private func scheduleAutoHide() {
+        autoHideTask?.cancel()
+        autoHideTask = nil
+        let autoHideEnabled = UserDefaults.standard.object(forKey: "autoHideOnMouseExit") as? Bool ?? true
+        let mode = hub.surface.mode
+        guard !offscreen, autoHideEnabled, mode == .hub || mode == .mini else { return }
+        autoHideTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(450))
+            } catch {
+                return
+            }
+            while !Task.isCancelled {
+                guard let self else { return }
+                let enabled = UserDefaults.standard.object(forKey: "autoHideOnMouseExit") as? Bool ?? true
+                let decision = Self.autoHideDecision(
+                    offscreen: self.offscreen,
+                    enabled: enabled,
+                    mode: self.hub.surface.mode,
+                    pointerInsidePanel: self.panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation),
+                    isEditingText: self.panel.isKeyWindow && self.panel.firstResponder is NSTextView,
+                    hasTransientOverlay: self.hasTransientOverlay,
+                    mouseButtonsPressed: NSEvent.pressedMouseButtons != 0
+                )
+                switch decision {
+                case .ignore:
+                    return
+                case .deferWhileBusy:
+                    do {
+                        try await Task.sleep(for: .milliseconds(250))
+                    } catch {
+                        return
+                    }
+                case .close:
+                    self.close()
+                    return
+                }
+            }
+        }
+    }
+
     private func display(_ mode: Surface.Mode) {
+        if mode != .idle {
+            hoverTask?.cancel()
+            hoverTask = nil
+        } else {
+            autoHideTask?.cancel()
+            autoHideTask = nil
+        }
         let builtIn = NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
         let active = screenUnderPointer ?? NSScreen.main
         guard let s = mode == .idle ? (builtIn ?? active) : (currentScreen ?? active ?? builtIn) else { return }
@@ -290,6 +449,10 @@ struct TopEdge {
     }
 
     func stop() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        autoHideTask?.cancel()
+        autoHideTask = nil
         hub.menuBar.bind(nil)
         setMenuBarIcon(false)
         keyboard?.stop()

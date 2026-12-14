@@ -17,11 +17,22 @@ import Observation
     let surface: Surface
     let menuBar: MenuBarPreference
     let dashboard: DashboardConfig
+    let sounds: SoundSettings
+    @ObservationIgnored var openSettings: () -> Void
 
-    init(defaults: UserDefaults = .standard) {
-        surface = Surface(defaults: defaults)
+    init(defaults: UserDefaults = .standard, playSounds: Bool = true) {
+        let surface = Surface(defaults: defaults)
+        self.surface = surface
         menuBar = MenuBarPreference(defaults: defaults)
         dashboard = DashboardConfig(defaults: defaults)
+        if playSounds {
+            sounds = SoundSettings(defaults: defaults)
+        } else {
+            sounds = SoundSettings(defaults: defaults, playSound: { _ in })
+        }
+        openSettings = { [weak surface] in
+            surface?.open(.settings)
+        }
         dashboard.onLayoutChange = { [weak surface] in
             surface?.onLayoutChange()
         }
@@ -29,32 +40,77 @@ import Observation
     var shortcutAvailable = false
     var isOpen = false
 
+    private var isSoundSuppressed: Bool {
+        surface.privateMode || surface.suspended || surface.quiet
+    }
+
     func start(manageHUD: Bool = false) {
         surface.rules.start()
         media.feedback = { [weak self] icon, title, text in
+            guard icon == "exclamationmark.triangle" || icon == "lock.fill" else { return }
             self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .now, priority: 4))
         }
         controls.showLevel = { [weak self] hud in
             self?.surface.receive(hud.activity)
         }
         controls.feedback = { [weak self] icon, title, text in
-            self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .now, priority: 0))
+            let isError = icon == "exclamationmark.triangle" || icon == "lock.fill"
+            self?.surface.receive(.init(
+                symbol: icon,
+                title: title,
+                detail: text,
+                section: .now,
+                priority: 0,
+                includeInNotifications: isError
+            ))
         }
         shelf.feedback = { [weak self] icon, title, text in
-            self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .files))
+            let isImportant = icon == "exclamationmark.triangle" || icon == "externaldrive"
+            self?.surface.receive(.init(
+                symbol: icon,
+                title: title,
+                detail: text,
+                section: .files,
+                includeInNotifications: isImportant
+            ))
         }
         agents.feedback = { [weak self] icon, title, text in
-            self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .agents, priority: 1, source: title + text))
+            guard let self else { return }
+            self.surface.receive(.init(symbol: icon, title: title, detail: text, section: .agents, priority: 1, source: title + text))
+            self.sounds.play(for: .agents, suppressed: self.isSoundSuppressed)
         }
         hooks.notify = agents.feedback
         mirror.notify = { [weak self] icon, title, text in
             self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .inbox, source: title))
         }
+        upcoming.onAlert = { [weak self] category in
+            guard let self else { return }
+            self.sounds.play(for: category, suppressed: self.isSoundSuppressed)
+        }
         agenda.feedback = { [weak self] icon, title, text in
-            self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .day, priority: 2))
+            let isAlert = ["bell.badge.fill", "clock.badge.checkmark", "lock.fill", "exclamationmark.triangle"].contains(icon)
+                || title.contains("завершён")
+                || title.contains("завершены")
+                || title.contains("закончен")
+                || title.contains("Завершено")
+            self?.surface.receive(.init(
+                symbol: icon,
+                title: title,
+                detail: text,
+                section: .day,
+                priority: 2,
+                includeInNotifications: isAlert
+            ))
         }
         capture.feedback = { [weak self] icon, title, text in
-            self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .capture))
+            let isError = icon == "exclamationmark.triangle" || icon == "lock.fill"
+            self?.surface.receive(.init(
+                symbol: icon,
+                title: title,
+                detail: text,
+                section: .capture,
+                includeInNotifications: isError
+            ))
             self?.surface.toast(title)
         }
         agents.start()

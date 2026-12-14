@@ -41,6 +41,7 @@ struct Activity: Identifiable, Equatable {
     var source: String?
     var hud: LevelHUD?
     var track: TrackIdentity?
+    var includeInNotifications: Bool = true
     var key: String { source ?? symbol }
 }
 

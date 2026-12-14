@@ -139,7 +139,7 @@ import AppKit
 
         hub.surface.open(.settings)
         settle()
-        click(x: 278, fromTop: topBarHeight + 49)
+        click(x: window.frame.width - 80, fromTop: topBarHeight + 333)
         check(!hub.menuBar.visible && !MenuBarPreference(defaults: defaults).visible, "menu icon did not stay hidden")
         controller.close()
         settle()
@@ -147,7 +147,7 @@ import AppKit
         check(hub.surface.mode == .hub, "hidden icon disabled the notch")
         hub.surface.open(.settings)
         settle()
-        click(x: 278, fromTop: topBarHeight + 49)
+        click(x: window.frame.width - 80, fromTop: topBarHeight + 333)
         check(hub.menuBar.visible && MenuBarPreference(defaults: defaults).visible, "menu icon did not return")
         print("Menu icon preference, notch access and restoration OK")
 

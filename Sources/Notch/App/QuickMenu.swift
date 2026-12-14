@@ -29,7 +29,22 @@ struct QuickMenu: View {
                 Text("\(model.volume.percent)%").monospacedDigit()
             }
             Divider()
-            entry(.settings, "Настройки")
+            Button { hub.openSettings() } label: {
+                HStack {
+                    Image(systemName: SectionID.settings.symbol).foregroundStyle(skin.accent)
+                    Text("Настройки").lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    Text("⌘,").foregroundStyle(.secondary)
+                }
+                .padding(9)
+                .background(
+                    skin.usesNotchShell
+                        ? AnyShapeStyle(skin.cardFill)
+                        : AnyShapeStyle(skin == .pop ? skin.highlight : skin.text.opacity(skin.tiled ? 0.09 : 0.035)),
+                    in: RoundedRectangle(cornerRadius: min(12, skin.radius))
+                )
+                .contentShape(Rectangle())
+            }
         }.padding(16).buttonStyle(.plain)
     }
 

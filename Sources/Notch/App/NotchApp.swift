@@ -76,10 +76,11 @@ import AppKit
             let suite = "notch-smoke-" + UUID().uuidString
             guard let defaults = UserDefaults(suiteName: suite) else { exit(2) }
             defer { defaults.removePersistentDomain(forName: suite) }
-            InteractionCheck(hub: Hub(defaults: defaults), defaults: defaults).run()
+            InteractionCheck(hub: Hub(defaults: defaults, playSounds: false), defaults: defaults).run()
             return
         }
-        let delegate = NotchDelegate()
+        let silent = args.contains("--smoke") || args.contains("--render")
+        let delegate = NotchDelegate(playSounds: !silent)
         if args.contains("--smoke") {
             delegate.smoke()
             return
@@ -94,12 +95,23 @@ import AppKit
 }
 
 @MainActor final class NotchDelegate: NSObject, NSApplicationDelegate {
-    let hub = Hub()
+    let hub: Hub
     var controller: PanelController?
+    var settingsController: SettingsWindowController?
+
+    init(playSounds: Bool = true) {
+        self.hub = Hub(playSounds: playSounds)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let panel = PanelController(hub: hub)
         controller = panel
+        let settings = SettingsWindowController(hub: hub)
+        settings.onBeforeShow = { [weak panel] in panel?.close() }
+        settingsController = settings
+        hub.openSettings = { [weak self] in self?.openSettingsMenu() }
+        installMainMenu()
         hub.surface.hideSecondary = { NSApp.currentSystemPresentationOptions.contains(.fullScreen) }
         panel.install()
         hub.start(manageHUD: true)
@@ -113,6 +125,44 @@ import AppKit
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(volumeChanged(_:)), name: name, object: nil)
         }
+    }
+
+    @objc func openSettingsMenu() {
+        settingsController?.show()
+    }
+
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        let settingsItem = NSMenuItem(title: "Настройки…", action: #selector(openSettingsMenu), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Завершить Notch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        mainMenu.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Правка")
+        editMenu.addItem(withTitle: "Отменить", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Повторить", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Копировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Выбрать все", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Окно")
+        windowMenu.addItem(withTitle: "Закрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowItem.submenu = windowMenu
+        mainMenu.addItem(windowItem)
+
+        NSApp.mainMenu = mainMenu
     }
 
     @objc func volumeChanged(_ note: Notification) {
@@ -241,12 +291,20 @@ import AppKit
             source: "sample.day"
         ))
         hub.surface.receive(.init(
-            symbol: "tray.full",
-            title: "Добавлен файл на полку",
-            detail: "release-notes.md",
+            symbol: "bell",
+            title: "Telegram · Анна",
+            detail: "Посмотри макет уведомлений",
+            section: .inbox,
+            priority: 3,
+            source: "sample.banner"
+        ))
+        hub.surface.receive(.init(
+            symbol: "externaldrive",
+            title: "SSD Backup подключён",
+            detail: "Доступно 412 ГБ",
             section: .files,
             priority: 3,
-            source: "sample.files"
+            source: "sample.disk"
         ))
 
         do {
@@ -353,6 +411,62 @@ import AppKit
             guard let rep = settings.bitmapImageRepForCachingDisplay(in: settings.bounds) else { exit(1) }
             settings.cacheDisplay(in: settings.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?.write(to: container.appending(path: "hud-settings.png"))
+
+            func captureView<V: View>(_ root: V, size: NSSize, name: String) throws {
+                let host = NSHostingView(
+                    rootView: root
+                        .environment(\.colorScheme, .dark)
+                        .environment(hub)
+                )
+                window.contentView = host
+                window.setContentSize(size)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+                host.layoutSubtreeIfNeeded()
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { exit(1) }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try rep.representation(using: .png, properties: [:])?.write(to: container.appending(path: name))
+            }
+
+            let sampleEvent = AgendaEvent(
+                id: "sample-meeting",
+                title: "Дизайн-ревью Notch",
+                start: Date().addingTimeInterval(272),
+                end: Date().addingTimeInterval(2072),
+                isAllDay: false,
+                location: nil,
+                notes: nil,
+                calendarTitle: "Работа",
+                color: nil,
+                url: nil,
+                meetingURL: URL(string: "https://meet.google.com/abc-defg-hij")
+            )
+            let sampleCountdown = ActiveMeetingCountdown(event: sampleEvent, leadSeconds: 300, remaining: 272)
+            let countdownShape = NotchShape(topCornerRadius: NotchShape.closedEarFillet, bottomCornerRadius: 14)
+            try captureView(
+                MeetingCountdownNotch(countdown: sampleCountdown, skin: .obsidian, gap: edge.cameraWidth)
+                    .frame(height: edge.inset)
+                    .padding(.horizontal, NotchShape.closedEarFillet)
+                    .background(Color.black, in: countdownShape)
+                    .clipShape(countdownShape),
+                size: edge.rect(.idle, shoulder: MeetingCountdownNotch.shoulder).size,
+                name: "countdown.png"
+            )
+
+            defaults.set(Skin.obsidian.rawValue, forKey: "style.hub")
+            for (tab, filename) in [
+                (SettingsTab.general, "settings-window.png"),
+                (SettingsTab.appearance, "settings-appearance.png"),
+                (SettingsTab.notifications, "settings-notifications.png")
+            ] {
+                let nav = SettingsNavigationState()
+                nav.selectedTab = tab
+                try captureView(
+                    SettingsWindowView(navigation: nav)
+                        .frame(width: 780, height: 560),
+                    size: NSSize(width: 780, height: 560),
+                    name: filename
+                )
+            }
         } catch { print(error); exit(1) }
     }
 }

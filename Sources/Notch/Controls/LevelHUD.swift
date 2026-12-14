@@ -63,6 +63,6 @@ struct LevelHUD: Equatable {
 
     var activity: Activity {
         Activity(symbol: symbol, title: kind.title, detail: detail, section: .now,
-                 priority: 0, source: "controls.level", hud: self)
+                 priority: 0, source: "controls.level", hud: self, includeInNotifications: false)
     }
 }

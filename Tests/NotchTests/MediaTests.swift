@@ -457,3 +457,66 @@ private func externalPlayer(
     #expect(source?.contains("set player position to 100") == true)
     #expect(model.nativePlayers[.spotify]?.position == 100)
 }
+
+@Test func unifiedPlayerHidesFromNotchAfterPausedTimeout() {
+    let pausedAt = date(1_000)
+    var paused = unified("spotify", playing: false, updated: pausedAt, source: .spotify)
+    paused.pausedSince = pausedAt
+
+    #expect(paused.isVisibleInNotch(now: pausedAt.addingTimeInterval(299)) == true)
+    #expect(paused.isVisibleInNotch(now: pausedAt.addingTimeInterval(300)) == false)
+    #expect(paused.isVisibleInNotch(now: pausedAt.addingTimeInterval(7_200)) == false)
+    #expect(paused.isVisibleInNotch(now: pausedAt.addingTimeInterval(7_200), pausedTimeout: 0) == true)
+
+    let stalePlaying = unified("spotify", playing: true, updated: date(10), source: .spotify)
+    #expect(stalePlaying.isVisibleInNotch(now: date(10_000)) == true)
+}
+
+@Test @MainActor func mediaModelTracksPauseDurationAcrossPollsAndResumesImmediately() {
+    let model = MediaModel(defaults: isolatedDefaults(), environment: environment())
+    model.apply(snapshot(isPlaying: true, updated: date(100)))
+
+    let pauseStart = date(200)
+    model.apply(snapshot(isPlaying: false, updated: pauseStart))
+    model.apply(snapshot(isPlaying: false, updated: date(450)))
+
+    guard let pausedPlayer = model.resolveActive(externalPlayers: []) else {
+        Issue.record("Expected active player while paused")
+        return
+    }
+    #expect(pausedPlayer.pausedSince == pauseStart)
+    #expect(pausedPlayer.isVisibleInNotch(now: date(499)) == true)
+    #expect(pausedPlayer.isVisibleInNotch(now: date(500)) == false)
+
+    let resumedAt = date(600)
+    model.apply(snapshot(isPlaying: true, updated: resumedAt))
+    let resumedPlayer = model.resolveActive(externalPlayers: [])
+    #expect(resumedPlayer?.pausedSince == nil)
+    #expect(resumedPlayer?.isVisibleInNotch(now: date(601)) == true)
+}
+
+@Test @MainActor func optimisticPauseSetsFreshPausedTimestamp() async {
+    let defaults = isolatedDefaults(optedIn: true)
+    let env = environment(
+        running: Set(["com.spotify.client"]),
+        scripts: { _ in AppleScriptResult(text: "") }
+    )
+    let model = MediaModel(defaults: defaults, environment: env)
+    model.apply(snapshot(isPlaying: true, updated: date(10), playingSince: date(10)))
+
+    let beforeToggle = Date()
+    let player = unified(
+        NativeMediaApp.spotify.rawValue,
+        playing: true,
+        updated: date(10),
+        source: .spotify
+    )
+    await model.perform(.toggle, on: player)
+
+    guard let paused = model.nativePlayers[.spotify] else {
+        Issue.record("Expected snapshot after optimistic toggle")
+        return
+    }
+    #expect(paused.isPlaying == false)
+    #expect((paused.pausedSince ?? .distantPast) >= beforeToggle.addingTimeInterval(-1))
+}

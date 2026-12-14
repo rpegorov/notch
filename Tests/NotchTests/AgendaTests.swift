@@ -919,6 +919,55 @@ struct AgendaCalendarNavigationTests {
         #expect(model.currentEvent(at: day14Start.addingTimeInterval(12 * 3600))?.id == "timed-mid")
         model.stop()
     }
+
+    @Test func meetingCountdownRespectsLeadTimeUrgencyAndDismissal() async throws {
+        let now = agendaDate()
+        let service = AgendaTestService()
+        service.calendarsValue = [AgendaCalendar(id: "cal-1", title: "Работа", color: nil, kind: .events)]
+        let meeting = makeEvent(
+            id: "soon",
+            title: "Созвон",
+            start: now.addingTimeInterval(600),
+            end: now.addingTimeInterval(2400)
+        )
+        let allDay = makeEvent(
+            id: "all-day",
+            title: "Отпуск",
+            start: now.addingTimeInterval(60),
+            end: now.addingTimeInterval(3600),
+            isAllDay: true
+        )
+        service.eventsValue = [allDay, meeting]
+
+        let clock = AgendaTestClock(now: now)
+        let defaults = agendaDefaults()
+        let model = makeAgendaModel(clock: clock, defaults: defaults, service: service)
+        model.meetingAlerts = true
+        model.start()
+        await model.reloadEvents()
+
+        #expect(model.meetingLeadMinutes == .five)
+        #expect(model.activeMeetingCountdown(at: now) == nil)
+
+        model.meetingLeadMinutes = .ten
+        let countdown = try #require(model.activeMeetingCountdown(at: now))
+        #expect(countdown.event.id == "soon")
+        #expect(countdown.remaining == 600)
+        #expect(!countdown.isUrgent)
+        #expect(countdown.countdownText == "10:00")
+
+        let urgent = try #require(model.activeMeetingCountdown(at: now.addingTimeInterval(490)))
+        #expect(urgent.isUrgent)
+        #expect(urgent.countdownText == "1:50")
+
+        model.meetingCountdownInNotch = false
+        #expect(model.activeMeetingCountdown(at: now) == nil)
+        model.meetingCountdownInNotch = true
+
+        model.dismissCountdown(for: meeting)
+        #expect(model.activeMeetingCountdown(at: now) == nil)
+        model.stop()
+    }
 }
 
 @Suite("Agenda Russian formatting")

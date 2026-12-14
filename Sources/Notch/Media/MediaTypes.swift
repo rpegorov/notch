@@ -70,6 +70,7 @@ struct NativePlaybackSnapshot: Sendable, Equatable {
     var artworkURL: URL?
     var updated = Date()
     var playingSince: Date?
+    var pausedSince: Date? = nil
 
     var trackKey: String {
         guard !title.isEmpty else { return "" }
@@ -112,11 +113,23 @@ struct UnifiedPlayer: Identifiable, Sendable, Equatable {
     let trackKey: String
     let updated: Date
     let lastPlayedAt: Date?
+    var pausedSince: Date? = nil
     let isAvailable: Bool
     let externalID: String?
 
     var hasTrack: Bool { !title.isEmpty }
     var displayArtist: String { artist.isEmpty ? name : artist }
+
+    func isVisibleInNotch(
+        now: Date = Date(),
+        pausedTimeout: TimeInterval = MediaModel.defaultPausedHideTimeout
+    ) -> Bool {
+        guard hasTrack else { return false }
+        if isPlaying { return true }
+        guard pausedTimeout > 0 else { return true }
+        let since = pausedSince ?? updated
+        return now.timeIntervalSince(since) < pausedTimeout
+    }
 }
 
 /// Commands the media UI can send to either a native or a bridged player.

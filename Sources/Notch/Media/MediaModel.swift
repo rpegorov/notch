@@ -5,7 +5,10 @@ import Observation
 @MainActor @Observable final class MediaModel {
     var feedback: Feedback = { _, _, _ in }
 
-    static let optInDefaultsKey = "media.appleEventsEnabled"
+    nonisolated static let optInDefaultsKey = "media.appleEventsEnabled"
+    nonisolated static let pausedHideMinutesKey = "media.pausedHideMinutes"
+    nonisolated static let defaultPausedHideMinutes = 5
+    nonisolated static let defaultPausedHideTimeout: TimeInterval = TimeInterval(defaultPausedHideMinutes * 60)
 
     private(set) var isOptedIn: Bool
     private(set) var nativePlayers: [NativeMediaApp: NativePlaybackSnapshot] = [:]
@@ -169,8 +172,14 @@ import Observation
                 snapshot.playingSince = snapshot.playingSince ?? observed
                 lastPlayingID = snapshot.app.rawValue
             }
+            snapshot.pausedSince = nil
         } else {
             snapshot.playingSince = nil
+            if previous?.isPlaying == false, previous?.title == snapshot.title {
+                snapshot.pausedSince = previous?.pausedSince ?? snapshot.pausedSince ?? observed
+            } else {
+                snapshot.pausedSince = snapshot.pausedSince ?? observed
+            }
         }
 
         nativePlayers[snapshot.app] = snapshot
@@ -200,6 +209,7 @@ import Observation
                 trackKey: snapshot.trackKey,
                 updated: snapshot.updated,
                 lastPlayedAt: snapshot.playingSince,
+                pausedSince: snapshot.pausedSince,
                 isAvailable: true,
                 externalID: nil
             )
@@ -219,6 +229,7 @@ import Observation
                 trackKey: "",
                 updated: player.updated,
                 lastPlayedAt: player.isPlaying ? player.updated : nil,
+                pausedSince: player.isPlaying ? nil : player.updated,
                 isAvailable: true,
                 externalID: player.id
             )
@@ -382,17 +393,19 @@ import Observation
 
     private func applyOptimistic(_ control: MediaControl, app: NativeMediaApp, target: Double) {
         guard var snapshot = nativePlayers[app] else { return }
+        let now = Date()
         switch control {
         case .toggle:
             snapshot.isPlaying.toggle()
-            snapshot.playingSince = snapshot.isPlaying ? Date() : nil
+            snapshot.playingSince = snapshot.isPlaying ? now : nil
+            snapshot.pausedSince = snapshot.isPlaying ? nil : now
             if snapshot.isPlaying { lastPlayingID = app.rawValue }
         case .seek:
             snapshot.position = Self.clampSeek(target, duration: snapshot.duration)
         case .previous, .next, .open:
             break
         }
-        snapshot.updated = Date()
+        snapshot.updated = now
         nativePlayers[app] = snapshot
     }
 

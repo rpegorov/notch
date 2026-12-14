@@ -11,8 +11,28 @@ import Observation
 
     private(set) var calendarEnabled: Bool
     private(set) var remindersEnabled: Bool
-    var meetingAlerts: Bool { didSet { defaults.set(meetingAlerts, forKey: Keys.meetingAlerts) } }
+    var meetingAlerts: Bool {
+        didSet {
+            defaults.set(meetingAlerts, forKey: Keys.meetingAlerts)
+            updateTicking()
+        }
+    }
     var reminderAlerts: Bool { didSet { defaults.set(reminderAlerts, forKey: Keys.reminderAlerts) } }
+    var meetingLeadMinutes: MeetingLeadMinutes {
+        didSet {
+            guard oldValue != meetingLeadMinutes else { return }
+            defaults.set(meetingLeadMinutes.rawValue, forKey: Keys.meetingLeadMinutes)
+            updateTicking()
+        }
+    }
+    var meetingCountdownInNotch: Bool {
+        didSet {
+            guard oldValue != meetingCountdownInNotch else { return }
+            defaults.set(meetingCountdownInNotch, forKey: Keys.meetingCountdownInNotch)
+            updateTicking()
+        }
+    }
+    private(set) var dismissedCountdownKeys: Set<String> = []
 
     private(set) var calendarAccess: AgendaAccess
     private(set) var remindersAccess: AgendaAccess
@@ -56,6 +76,8 @@ import Observation
         static let remindersEnabled = "agenda.remindersEnabled"
         static let meetingAlerts = "agenda.meetingAlerts"
         static let reminderAlerts = "agenda.reminderAlerts"
+        static let meetingLeadMinutes = "agenda.meetingLeadMinutes"
+        static let meetingCountdownInNotch = "agenda.meetingCountdownInNotch"
         static let calendarSelection = "agenda.calendarSelection"
         static let calendarSelectionReady = "agenda.calendarSelectionReady"
         static let listSelection = "agenda.reminderListSelection"
@@ -102,6 +124,8 @@ import Observation
         let legacyAlerts = userDefaults.bool(forKey: "dayAlerts")
         meetingAlerts = userDefaults.object(forKey: Keys.meetingAlerts) as? Bool ?? legacyAlerts
         reminderAlerts = userDefaults.object(forKey: Keys.reminderAlerts) as? Bool ?? legacyAlerts
+        meetingLeadMinutes = MeetingLeadMinutes(rawValue: userDefaults.integer(forKey: Keys.meetingLeadMinutes)) ?? .five
+        meetingCountdownInNotch = userDefaults.object(forKey: Keys.meetingCountdownInNotch) as? Bool ?? true
         self.selectedCalendarIDs = Self.selection(defaults: userDefaults, key: Keys.calendarSelection)
         self.selectedReminderListIDs = Self.selection(defaults: userDefaults, key: Keys.listSelection)
     }
@@ -145,6 +169,7 @@ import Observation
         pomodoro.isRunning
             || stopwatch.isRunning
             || timers.contains { $0.isRunning }
+            || activeMeetingCountdown(at: clock()) != nil
     }
 
     // Observe the tick so visible counters repaint. Read the clock for sub-tick actions.
@@ -189,6 +214,7 @@ import Observation
             defaults.set(false, forKey: Keys.calendarEnabled)
             calendars = []
             events = []
+            updateTicking()
         case .reminders:
             remindersEnabled = false
             defaults.set(false, forKey: Keys.remindersEnabled)
@@ -339,6 +365,7 @@ import Observation
             return
         }
         events = loaded.sorted { $0.start < $1.start }
+        updateTicking()
     }
 
     // MARK: Calendar navigation & queries
@@ -378,6 +405,36 @@ import Observation
     func currentEvent(at date: Date? = nil) -> AgendaEvent? {
         let reference = date ?? displayTime
         return events.first { !$0.isAllDay && $0.start <= reference && $0.end > reference }
+    }
+
+    func activeMeetingCountdown(at date: Date? = nil) -> ActiveMeetingCountdown? {
+        guard meetingAlerts, meetingCountdownInNotch, !needsCalendarAccess else { return nil }
+        let reference = date ?? displayTime
+        let lead = meetingLeadMinutes.seconds
+        guard let next = events
+            .filter({ event in
+                !event.isAllDay
+                    && event.start > reference
+                    && event.start.timeIntervalSince(reference) <= lead
+                    && !dismissedCountdownKeys.contains(Self.countdownKey(for: event))
+            })
+            .min(by: { $0.start < $1.start }) else {
+            return nil
+        }
+        return ActiveMeetingCountdown(
+            event: next,
+            leadSeconds: lead,
+            remaining: next.start.timeIntervalSince(reference)
+        )
+    }
+
+    func dismissCountdown(for event: AgendaEvent) {
+        dismissedCountdownKeys.insert(Self.countdownKey(for: event))
+        updateTicking()
+    }
+
+    private static func countdownKey(for event: AgendaEvent) -> String {
+        "\(event.id)-\(Int(event.start.timeIntervalSince1970))"
     }
 
     func selectDate(_ date: Date, calendar: Calendar = .current) {

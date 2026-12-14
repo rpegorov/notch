@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Notch
 
@@ -34,4 +35,49 @@ import Testing
     #expect(surface.section == .files)
     #expect(surface.history.history.count == 1)
     #expect(surface.history.pending.isEmpty)
+}
+
+@Test @MainActor func transientActionsAreFilteredFromNotifications() {
+    let suite = "NotchActivityFilterTests." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let config = DashboardConfig(defaults: defaults)
+    let track = Activity(
+        symbol: "play.rectangle",
+        title: "Night Train",
+        detail: "Live Session",
+        section: .now,
+        priority: 4,
+        includeInNotifications: false
+    )
+    let hud = LevelHUD(.volume, 0.5).activity
+    let agentAlert = Activity(
+        symbol: "terminal",
+        title: "Codex",
+        detail: "Нужен ответ",
+        section: .agents,
+        priority: 1
+    )
+    let calendarAlert = Activity(
+        symbol: "calendar",
+        title: "Встреча через 5 мин",
+        detail: "11:00",
+        section: .day,
+        priority: 2
+    )
+    let mediaError = Activity(
+        symbol: "exclamationmark.triangle",
+        title: "Плеер недоступен",
+        detail: "Ошибка",
+        section: .now,
+        priority: 4
+    )
+
+    #expect(!config.showsInNotifications(track))
+    #expect(!config.showsInNotifications(hud))
+    #expect(config.showsInNotifications(agentAlert))
+    #expect(config.showsInNotifications(calendarAlert))
+    #expect(config.showsInNotifications(mediaError))
 }

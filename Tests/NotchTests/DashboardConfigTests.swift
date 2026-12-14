@@ -183,4 +183,28 @@ struct DashboardConfigTests {
         #expect(config.order == [.agenda, .music, .notifications, .calendar])
         #expect(config.enabled == Set(DashboardWidget.allCases))
     }
+
+    @Test func notificationChannelFiltersPersistAndReset() {
+        let (defaults, suite) = makeDashboardDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let config = DashboardConfig(defaults: defaults)
+        #expect(config.isNotificationChannelEnabled(.agents))
+        #expect(config.isNotificationChannelEnabled(.day))
+        #expect(config.isNotificationChannelEnabled(.banners))
+        #expect(config.isNotificationChannelEnabled(.disks))
+        #expect(!config.isNotificationChannelEnabled(.media))
+        #expect(!config.isNotificationChannelEnabled(.controls))
+
+        config.setNotificationChannel(.agents, enabled: false)
+        config.setNotificationChannel(.files, enabled: true)
+
+        let reloaded = DashboardConfig(defaults: defaults)
+        #expect(!reloaded.isNotificationChannelEnabled(.agents))
+        #expect(reloaded.isNotificationChannelEnabled(.files))
+
+        reloaded.resetDefaults()
+        #expect(reloaded.isNotificationChannelEnabled(.agents))
+        #expect(!reloaded.isNotificationChannelEnabled(.files))
+    }
 }

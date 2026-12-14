@@ -2,21 +2,33 @@ import SwiftUI
 
 struct AgendaConnections: View {
     @Bindable var model: AgendaModel
+    var embedded: Bool = false
 
     var body: some View {
-        DisclosureGroup("Календари, напоминания и оповещения") {
-            VStack(alignment: .leading, spacing: 10) {
-                source(.events, title: "Календарь", enabled: model.calendarEnabled, access: model.calendarAccess)
-                Toggle("За 5 минут до встречи", isOn: $model.meetingAlerts)
-                    .disabled(model.needsCalendarAccess)
-                Divider()
-                source(.reminders, title: "Напоминания", enabled: model.remindersEnabled, access: model.remindersAccess)
-                Toggle("При наступлении срока", isOn: $model.reminderAlerts)
-                    .disabled(model.needsReminderAccess)
-                Text("Календари и списки выбираются в разделе «День». Отключение сохраняет выбор и не меняет разрешения macOS.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.padding(.vertical, 8)
-        }.onAppear { model.refreshConnections() }
+        Group {
+            if embedded {
+                content
+            } else {
+                DisclosureGroup("Календари, напоминания и оповещения") {
+                    content.padding(.vertical, 8)
+                }
+            }
+        }
+        .onAppear { model.refreshConnections() }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            source(.events, title: "Календарь", enabled: model.calendarEnabled, access: model.calendarAccess)
+            Toggle("Уведомление и отсчёт до встречи", isOn: $model.meetingAlerts)
+                .disabled(model.needsCalendarAccess)
+            Divider()
+            source(.reminders, title: "Напоминания", enabled: model.remindersEnabled, access: model.remindersAccess)
+            Toggle("При наступлении срока", isOn: $model.reminderAlerts)
+                .disabled(model.needsReminderAccess)
+            Text("Календари и списки выбираются в колонке дня или разделе «Фокус». Отключение сохраняет выбор и не меняет разрешения macOS.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder private func source(_ kind: AgendaSourceKind, title: String, enabled: Bool, access: AgendaAccess) -> some View {

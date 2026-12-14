@@ -13,14 +13,27 @@ struct HUDSettings: View {
     @State private var replay = 0
 
     @State private var expanded = false
+    private let embedded: Bool
 
-    init(expanded: Bool = false) {
+    init(expanded: Bool = false, embedded: Bool = false) {
         _expanded = State(initialValue: expanded)
+        self.embedded = embedded
     }
 
     var body: some View {
-        @Bindable var keys = hub.controls.keys
-        DisclosureGroup("HUD · звук и яркость", isExpanded: $expanded) {
+        if embedded {
+            controlsBody
+        } else {
+            DisclosureGroup("HUD · звук и яркость", isExpanded: $expanded) {
+                controlsBody
+                    .padding(.vertical, 10)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var controlsBody: some View {
+            @Bindable var keys = hub.controls.keys
             VStack(alignment: .leading, spacing: 12) {
                 Button {
                     replay += 1
@@ -92,8 +105,7 @@ struct HUDSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Divider()
                 provider
-            }.padding(.vertical, 10)
-        }
+            }
     }
 
     private var previewStage: some View {
