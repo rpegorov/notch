@@ -76,6 +76,15 @@ import AppKit
             let suite = "notch-smoke-" + UUID().uuidString
             guard let defaults = UserDefaults(suiteName: suite) else { exit(2) }
             defer { defaults.removePersistentDomain(forName: suite) }
+            // SwiftUI views and HUDStyle.current read standard defaults; keep the
+            // offscreen interaction check independent of the user's HUD preferences.
+            UserDefaults.standard.setVolatileDomain([
+                "hud.style": HUDStyle.inline.rawValue,
+                "hud.position": HUDPosition.notch.rawValue,
+                "style.indicator": MusicIndicator.automatic.rawValue,
+                "expandOnHover": false,
+                "autoHideOnMouseExit": false
+            ], forName: UserDefaults.argumentDomain)
             InteractionCheck(hub: Hub(defaults: defaults, playSounds: false), defaults: defaults).run()
             return
         }
