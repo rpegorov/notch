@@ -319,45 +319,57 @@ struct CaptureMailSectionView: View {
     }
 
     private func mailRow(_ message: MailMessage) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                Image(systemName: "envelope.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.accentColor)
-                Text(message.subject.isEmpty ? "Без темы" : message.subject)
-                    .font(.callout)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                Text(message.sender)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                if !message.dateText.isEmpty {
-                    Text(message.dateText)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Button("Открыть") {
-                    Task { await hub.capture.openMailMessage(message) }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                Menu("В заметку") {
-                    Button("В Drafta") {
-                        Task { await hub.capture.saveMailToNote(message, target: .drafta) }
-                    }
-                    Button("В Apple Notes") {
-                        Task { await hub.capture.saveMailToNote(message, target: .appleNotes) }
+        HStack(spacing: 8) {
+            Button {
+                Task { await hub.capture.openMailMessage(message) }
+            } label: {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "envelope.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.top, 1)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(message.subject.isEmpty ? "Без темы" : message.subject)
+                            .font(.callout)
+                            .lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(message.sender)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            if !message.dateText.isEmpty {
+                                Text(message.dateText)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
-                .menuStyle(.borderlessButton)
-                .controlSize(.mini)
-                .tint(Color.accentColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help("Открыть письмо")
+            .accessibilityLabel("Открыть письмо \(message.subject.isEmpty ? "Без темы" : message.subject)")
+
+            Button("Открыть") {
+                Task { await hub.capture.openMailMessage(message) }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            Menu("В заметку") {
+                Button("В Drafta") {
+                    Task { await hub.capture.saveMailToNote(message, target: .drafta) }
+                }
+                Button("В Apple Notes") {
+                    Task { await hub.capture.saveMailToNote(message, target: .appleNotes) }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .controlSize(.mini)
+            .tint(Color.accentColor)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

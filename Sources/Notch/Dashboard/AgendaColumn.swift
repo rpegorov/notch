@@ -206,20 +206,27 @@ struct AgendaColumn: View {
                         .help("Выполнить")
                         .accessibilityLabel("Выполнить \(reminder.title)")
 
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(reminder.title)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(skin.text)
-                                .lineLimit(1)
-                            if let due = reminder.due {
-                                Text(AgendaFormat.reminderDue(due, calendar: calendar))
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(due < agenda.now ? Color.orange : skin.mutedText)
+                        Button {
+                            agenda.openReminder(reminder)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(reminder.title)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(skin.text)
                                     .lineLimit(1)
+                                if let due = reminder.due {
+                                    Text(AgendaFormat.reminderDue(due, calendar: calendar))
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(due < agenda.now ? Color.orange : skin.mutedText)
+                                        .lineLimit(1)
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-
-                        Spacer(minLength: 2)
+                        .buttonStyle(.plain)
+                        .help("Открыть в Напоминаниях")
+                        .accessibilityLabel("Открыть \(reminder.title) в Напоминаниях")
 
                         Menu {
                             ForEach(AgendaPostponement.allCases) { rule in

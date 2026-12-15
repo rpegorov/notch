@@ -22,9 +22,13 @@ struct PlaybackCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { hub.surface.open(.now) } label: {
+            Button {
+                Task { await hub.media.perform(.open, on: player, dispatch: hub.external.send) }
+            } label: {
                 Cover(player: player, artwork: hub.media.artwork(for: player), size: 42)
             }
+            .help("Открыть \(player.name)")
+            .accessibilityLabel("Открыть \(player.name)")
             VStack(alignment: .leading, spacing: 3) {
                 Button { hub.surface.open(.now) } label: {
                     VStack(alignment: .leading, spacing: 1) {

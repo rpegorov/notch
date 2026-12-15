@@ -234,7 +234,7 @@ struct NotchRoot: View {
             )
             switch effectiveHUDStyle {
             case .inline:
-                Button { surface.open(event.section) } label: {
+                Button { surface.open(event) } label: {
                     LevelRow(
                         hud: hud,
                         example: .inline,
@@ -249,7 +249,7 @@ struct NotchRoot: View {
                 .notchShell(hudSkin, shape: hudShape)
 
             case .pill:
-                Button { surface.open(event.section) } label: {
+                Button { surface.open(event) } label: {
                     LevelRow(hud: hud, example: .pill)
                         .frame(width: 216, height: 34)
                         .contentShape(Capsule())
@@ -272,7 +272,7 @@ struct NotchRoot: View {
             case .bottomBar:
                 VStack(spacing: 0) {
                     Color.clear.frame(height: max(surface.screenInset, 28))
-                    Button { surface.open(event.section) } label: {
+                    Button { surface.open(event) } label: {
                         LevelRow(hud: hud, example: .bottomBar)
                             .frame(maxWidth: .infinity)
                             .frame(height: 20)
@@ -295,7 +295,7 @@ struct NotchRoot: View {
                     if let active, event.track == TrackIdentity(active) {
                         PlaybackCard(player: active).padding(.horizontal, 18)
                     } else {
-                        Button { surface.open(event.section) } label: {
+                        Button { surface.open(event) } label: {
                             ActivityRow(event: event).padding(.horizontal, 18)
                         }
                         .buttonStyle(.plain)
@@ -714,8 +714,7 @@ struct InboxView: View {
                 ForEach(filteredHistory) { item in
                     HStack {
                         Button {
-                            if item.section == .inbox { surface.history.remove(item) }
-                            else { surface.open(item.section) }
+                            surface.open(item)
                         } label: { ActivityRow(event: item) }
                             .buttonStyle(.plain)
                         Menu {

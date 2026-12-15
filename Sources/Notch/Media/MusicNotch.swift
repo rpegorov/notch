@@ -176,12 +176,25 @@ struct MiniPlayer: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 10) {
-                Cover(player: player, artwork: hub.media.artwork(for: player), size: 40)
+                Button {
+                    send(.open)
+                } label: {
+                    Cover(player: player, artwork: hub.media.artwork(for: player), size: 40)
+                }
+                .accessibilityLabel("Открыть \(player.name)")
+                .help("Открыть \(player.name)")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(player.title).font(.headline)
                     Text(player.displayArtist).font(.subheadline).foregroundStyle(skin.mutedText)
                 }.lineLimit(1)
                 Spacer(minLength: 4)
+                Button("Открыть", systemImage: "arrow.up.forward.app") { send(.open) }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(skin.mutedText)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+                    .help("Открыть \(player.name)")
+                    .accessibilityLabel("Открыть \(player.name)")
                 Button("Hub ›") { hub.surface.open(.now) }
                     .font(.caption.weight(.medium))
                     .foregroundStyle(skin.accent)

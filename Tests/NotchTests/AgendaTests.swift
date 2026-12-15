@@ -96,13 +96,15 @@ private func makeAgendaModel(
     clock: AgendaTestClock,
     directory: URL = agendaTempDirectory(),
     defaults: UserDefaults = agendaDefaults(),
-    service: AgendaTestService = AgendaTestService()
+    service: AgendaTestService = AgendaTestService(),
+    openApplication: (@MainActor (String) -> Bool)? = nil
 ) -> AgendaModel {
     AgendaModel(
         storageDirectory: directory,
         userDefaults: defaults,
         service: service,
-        clock: { clock.now }
+        clock: { clock.now },
+        openApplication: openApplication
     )
 }
 
@@ -546,6 +548,27 @@ struct AgendaCalendarWiringTests {
         #expect(service.createdReminders.first?.title == "Купить хлеб")
         #expect(service.createdReminders.first?.listID == "list-1")
         model.stop()
+    }
+
+    @Test func reminderTapOpensRemindersApplication() {
+        let clock = AgendaTestClock(now: agendaDate())
+        var opened: [String] = []
+        let model = makeAgendaModel(clock: clock) { bundle in
+            opened.append(bundle)
+            return bundle == AgendaModel.remindersBundleIdentifier
+        }
+        let reminder = AgendaReminder(
+            id: "rem-1",
+            title: "Позвонить",
+            due: nil,
+            priority: 0,
+            listTitle: "Личное",
+            notes: nil
+        )
+
+        model.openReminder(reminder)
+
+        #expect(opened == ["com.apple.reminders"])
     }
 
     @Test func permissionRequestOnlyHappensOnConnect() async {

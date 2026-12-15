@@ -335,6 +335,8 @@ private struct DayPlanSection: View {
                     Task { await model.complete(reminder) }
                 } postpone: { rule in
                     Task { await model.postpone(reminder, by: rule) }
+                } open: {
+                    model.openReminder(reminder)
                 }
             }
         }
@@ -449,6 +451,7 @@ private struct DayReminderRow: View {
     let reminder: AgendaReminder
     let complete: () -> Void
     let postpone: (AgendaPostponement) -> Void
+    let open: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -463,24 +466,33 @@ private struct DayReminderRow: View {
             .help("Выполнить")
             .accessibilityLabel("Выполнить напоминание \(reminder.title)")
 
-            Text(reminder.title)
-                .font(.callout)
-                .lineLimit(1)
+            Button(action: open) {
+                HStack(spacing: 8) {
+                    Text(reminder.title)
+                        .font(.callout)
+                        .lineLimit(1)
 
-            if (1...4).contains(reminder.priority) {
-                Image(systemName: "exclamationmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.orange)
-                    .help("Высокий приоритет")
+                    if (1...4).contains(reminder.priority) {
+                        Image(systemName: "exclamationmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.orange)
+                            .help("Высокий приоритет")
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if let due = reminder.due {
+                        Text(AgendaFormat.reminderDue(due))
+                            .font(.caption2)
+                            .foregroundStyle(reminder.due.map { $0 < Date() } == true ? .orange : .secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-
-            Spacer(minLength: 4)
-
-            if let due = reminder.due {
-                Text(AgendaFormat.reminderDue(due))
-                    .font(.caption2)
-                    .foregroundStyle(reminder.due.map { $0 < Date() } == true ? .orange : .secondary)
-            }
+            .buttonStyle(.plain)
+            .help("Открыть в Напоминаниях")
+            .accessibilityLabel("Открыть напоминание \(reminder.title) в Напоминаниях")
 
             Menu {
                 ForEach(AgendaPostponement.allCases) { rule in

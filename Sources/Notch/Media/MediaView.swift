@@ -175,9 +175,16 @@ private struct MediaNowPlaying: View {
         let cornerRadius = min(skin.radius, 18)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                album
-                    .scaleEffect(player.isPlaying || reduce ? 1 : 0.9)
-                    .animation(reduce ? nil : .snappy(duration: 0.24), value: player.isPlaying)
+                Button {
+                    control(.open)
+                } label: {
+                    album
+                        .scaleEffect(player.isPlaying || reduce ? 1 : 0.9)
+                        .animation(reduce ? nil : .snappy(duration: 0.24), value: player.isPlaying)
+                }
+                .buttonStyle(.plain)
+                .help("Открыть \(player.name)")
+                .accessibilityLabel("Открыть \(player.name)")
                 VStack(alignment: .leading, spacing: 4) {
                     Label(player.isPlaying ? "Играет" : "Пауза", systemImage: player.isPlaying ? "waveform" : "pause.fill")
                         .font(.caption.weight(.medium)).foregroundStyle(skin.accent)
@@ -187,9 +194,7 @@ private struct MediaNowPlaying: View {
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if player.externalID == nil {
-                    transportButton("arrow.up.forward.app", label: "Открыть плеер") { control(.open) }
-                }
+                transportButton("arrow.up.forward.app", label: "Открыть \(player.name)") { control(.open) }
             }
             .id(TrackIdentity(player))
             .transition(.opacity)

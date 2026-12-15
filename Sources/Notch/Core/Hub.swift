@@ -80,8 +80,16 @@ import Observation
             self.sounds.play(for: .agents, suppressed: self.isSoundSuppressed)
         }
         hooks.notify = agents.feedback
-        mirror.notify = { [weak self] icon, title, text in
-            self?.surface.receive(.init(symbol: icon, title: title, detail: text, section: .inbox, source: title))
+        mirror.notify = { [weak self] banner in
+            self?.surface.receive(.init(
+                symbol: banner.symbol,
+                title: banner.title,
+                detail: banner.detail,
+                section: .inbox,
+                source: banner.title,
+                bundleIdentifier: banner.bundleIdentifier,
+                action: banner.action
+            ))
         }
         upcoming.onAlert = { [weak self] category in
             guard let self else { return }

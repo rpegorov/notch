@@ -42,7 +42,28 @@ struct Activity: Identifiable, Equatable {
     var hud: LevelHUD?
     var track: TrackIdentity?
     var includeInNotifications: Bool = true
+    var bundleIdentifier: String?
+    var action: ActivityAction?
     var key: String { source ?? symbol }
+}
+
+/// A deferred action attached to a mirrored notification, e.g. pressing its
+/// original Accessibility banner so the source application opens the item.
+struct ActivityAction: Equatable {
+    private let id = UUID()
+    private let run: @MainActor () -> Bool
+
+    init(_ run: @escaping @MainActor () -> Bool) {
+        self.run = run
+    }
+
+    @MainActor func perform() -> Bool {
+        run()
+    }
+
+    static func == (lhs: ActivityAction, rhs: ActivityAction) -> Bool {
+        lhs.id == rhs.id
+    }
 }
 
 struct ActivityQueue {
@@ -106,6 +127,7 @@ struct ActivityQueue {
     var banner: String?
     var change: (Mode) -> Void = { _ in }
     var dismiss: () -> Void = {}
+    var openApplication: @MainActor (String) -> Bool = { ApplicationLauncher.open(bundleIdentifier: $0) }
     var onLayoutChange: () -> Void = {}
     private var expiry: Task<Void, Never>?
     private var statusExpiry: Task<Void, Never>?
@@ -114,6 +136,22 @@ struct ActivityQueue {
         self.section = section
         history.acknowledge()
         transition(.hub)
+    }
+
+    func open(_ item: Activity) {
+        if let action = item.action, action.perform() {
+            history.acknowledge()
+            dismiss()
+            return
+        }
+        if let bundleIdentifier = item.bundleIdentifier,
+           !bundleIdentifier.isEmpty,
+           openApplication(bundleIdentifier) {
+            history.acknowledge()
+            dismiss()
+            return
+        }
+        open(item.section)
     }
 
     func transition(_ newMode: Mode) {
@@ -141,7 +179,9 @@ struct ActivityQueue {
             guard !Task.isCancelled, let self else { return }
             self.snoozed[item.id] = nil
             self.receive(Activity(symbol: item.symbol, title: item.title, detail: item.detail,
-                                  section: item.section, priority: item.priority, source: item.source, hud: item.hud))
+                                  section: item.section, priority: item.priority, source: item.source, hud: item.hud,
+                                  track: item.track, includeInNotifications: item.includeInNotifications,
+                                  bundleIdentifier: item.bundleIdentifier, action: item.action))
         }
     }
 

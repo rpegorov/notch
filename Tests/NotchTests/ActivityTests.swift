@@ -81,3 +81,62 @@ import Testing
     #expect(config.showsInNotifications(calendarAlert))
     #expect(config.showsInNotifications(mediaError))
 }
+
+@Test @MainActor func activityOpensSourceApplicationAndDismisses() {
+    let surface = Surface()
+    var opened: [String] = []
+    var dismissed = false
+    surface.openApplication = { bundle in
+        opened.append(bundle)
+        return bundle == "com.apple.Mail"
+    }
+    surface.dismiss = { dismissed = true }
+    surface.open(.files)
+
+    surface.open(Activity(
+        symbol: "bell",
+        title: "Письмо",
+        detail: "Тема",
+        section: .inbox,
+        bundleIdentifier: "com.apple.Mail"
+    ))
+
+    #expect(opened == ["com.apple.Mail"])
+    #expect(dismissed)
+    #expect(surface.section == .files)
+}
+
+@Test @MainActor func activityPrefersBannerActionThenFallsBackToSection() {
+    let surface = Surface()
+    var openedApplication = false
+    surface.openApplication = { _ in
+        openedApplication = true
+        return false
+    }
+    surface.open(.files)
+    var pressed = false
+    surface.open(Activity(
+        symbol: "bell",
+        title: "Сообщение",
+        detail: "",
+        section: .inbox,
+        bundleIdentifier: "com.apple.MobileSMS",
+        action: ActivityAction {
+            pressed = true
+            return true
+        }
+    ))
+    #expect(pressed)
+    #expect(!openedApplication)
+    #expect(surface.section == .files)
+
+    surface.open(Activity(
+        symbol: "calendar",
+        title: "Встреча",
+        detail: "",
+        section: .day,
+        bundleIdentifier: "missing.application"
+    ))
+    #expect(surface.section == .day)
+    #expect(surface.mode == .hub)
+}

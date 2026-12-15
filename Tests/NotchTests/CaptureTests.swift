@@ -328,6 +328,39 @@ private func isolatedDefaults() -> (defaults: UserDefaults, suite: String) {
 }
 
 @MainActor
+@Test func mailMessageOpenRunsScriptWhenMailIsRunning() async {
+    let recorder = ScriptRecorder()
+    let environment = CaptureAppleEvents(
+        runAppleScript: { source in await recorder.run(source) },
+        runningBundleIDs: { [CaptureBundleID.mail] }
+    )
+    let directory = tempStorageURL()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let (defaults, suite) = isolatedDefaults()
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let model = CaptureModel(
+        storageDirectory: directory,
+        transport: stubTransport(),
+        appleEvents: environment,
+        defaults: defaults,
+        optInKey: "capture-tests"
+    )
+    model.setMailOptIn(true)
+    await model.openMailMessage(MailMessage(
+        messageID: "42",
+        subject: "Тема",
+        sender: "Иван",
+        dateText: "12 дек",
+        snippet: ""
+    ))
+
+    let recorded = await recorder.record()
+    #expect(recorded.count == 1)
+    #expect(recorded.first?.contains("whose id is 42") == true)
+}
+
+@MainActor
 @Test func appleNotesSaveSkipsWhenNotesNotRunning() async {
     let recorder = ScriptRecorder()
     let environment = CaptureAppleEvents(

@@ -148,7 +148,7 @@ struct MusicColumn: View {
 
             Spacer(minLength: 4)
 
-            if let active, active.externalID == nil {
+            if let active {
                 Button {
                     send(.open, to: active)
                 } label: {
@@ -179,9 +179,16 @@ struct MusicColumn: View {
 
     private func trackRow(player: UnifiedPlayer, artwork: NSImage?) -> some View {
         HStack(spacing: 10) {
-            Cover(player: player, artwork: artwork, size: 52)
-                .scaleEffect(player.isPlaying || reduce ? 1 : 0.94)
-                .animation(reduce ? nil : .snappy(duration: 0.22), value: player.isPlaying)
+            Button {
+                send(.open, to: player)
+            } label: {
+                Cover(player: player, artwork: artwork, size: 52)
+                    .scaleEffect(player.isPlaying || reduce ? 1 : 0.94)
+                    .animation(reduce ? nil : .snappy(duration: 0.22), value: player.isPlaying)
+            }
+            .buttonStyle(.plain)
+            .help("Открыть \(player.name)")
+            .accessibilityLabel("Открыть \(player.name)")
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(player.hasTrack ? player.title : player.name)

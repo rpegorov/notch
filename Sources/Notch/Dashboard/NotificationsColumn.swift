@@ -121,7 +121,7 @@ struct NotificationsColumn: View {
     private func notificationRow(_ item: Activity) -> some View {
         HStack(spacing: 7) {
             Button {
-                hub.surface.open(item.section)
+                hub.surface.open(item)
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: item.symbol)

@@ -27,4 +27,25 @@ struct BannerMirrorTests {
         #expect(BannerMirror.compose(entries: [(id: "title", value: "   ")]) == nil)
         #expect(BannerMirror.compose(entries: []) == nil)
     }
+
+    @Test func parsesBundleIdentifiersFromStackingIdentifiers() {
+        #expect(
+            BannerMirror.bundleIdentifier(fromStackingIdentifier: "bundleIdentifier:com.apple.ScriptEditor2")
+                == "com.apple.ScriptEditor2"
+        )
+        #expect(
+            BannerMirror.bundleIdentifier(fromStackingIdentifier: "com.tinyspeck.slackmacgap")
+                == "com.tinyspeck.slackmacgap"
+        )
+        #expect(
+            BannerMirror.bundleIdentifier(fromStackingIdentifier: "com.apple.MobileSMSiMessage;com.apple.MobileSMS")
+                == "com.apple.MobileSMS"
+        )
+        #expect(
+            BannerMirror.bundleIdentifier(fromStackingIdentifier: "notificationCenter:com.apple.Mail")
+                == "com.apple.Mail"
+        )
+        #expect(BannerMirror.bundleIdentifier(fromStackingIdentifier: "   ") == nil)
+        #expect(BannerMirror.bundleIdentifier(fromStackingIdentifier: "not a bundle") == nil)
+    }
 }

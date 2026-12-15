@@ -64,6 +64,9 @@ import Observation
     private let defaults: UserDefaults
     private let service: any AgendaCalendarServicing
     private let clock: @MainActor () -> Date
+    private let openApplication: @MainActor (String) -> Bool
+
+    nonisolated static let remindersBundleIdentifier = "com.apple.reminders"
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var tickTask: Task<Void, Never>?
@@ -92,7 +95,8 @@ import Observation
         storageDirectory: URL? = nil,
         userDefaults: UserDefaults = .standard,
         service: (any AgendaCalendarServicing)? = nil,
-        clock: (@MainActor () -> Date)? = nil
+        clock: (@MainActor () -> Date)? = nil,
+        openApplication: (@MainActor (String) -> Bool)? = nil
     ) {
         let resolvedClock: @MainActor () -> Date = clock ?? { Date() }
         let resolvedService: any AgendaCalendarServicing = service ?? EventKitAgendaService()
@@ -103,6 +107,7 @@ import Observation
         self.defaults = userDefaults
         self.service = resolvedService
         self.clock = resolvedClock
+        self.openApplication = openApplication ?? { ApplicationLauncher.open(bundleIdentifier: $0) }
         self.pomodoroConfig = stored.config
         self.pomodoro = stored.pomodoro
         self.timers = stored.timers
@@ -587,6 +592,14 @@ import Observation
             await reloadReminders()
         } catch {
             feedback("exclamationmark.triangle", "Не удалось выполнить", Self.message(for: error))
+        }
+    }
+
+    func openReminder(_ reminder: AgendaReminder) {
+        if openApplication(Self.remindersBundleIdentifier) {
+            feedback("checklist", "Открываю Напоминания", reminder.title)
+        } else {
+            feedback("exclamationmark.triangle", "Не удалось открыть Напоминания", reminder.title)
         }
     }
 

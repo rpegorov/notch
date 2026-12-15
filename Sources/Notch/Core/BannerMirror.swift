@@ -3,7 +3,15 @@ import ApplicationServices
 
 /// Observe only the visible banner elements of Notification Center. Never read its database.
 @MainActor final class BannerMirror {
-    var notify: Feedback = { _,_,_ in }
+    struct Update {
+        let symbol: String
+        let title: String
+        let detail: String
+        let bundleIdentifier: String?
+        let action: ActivityAction?
+    }
+
+    var notify: (Update) -> Void = { _ in }
 
     static let accessibilitySettingsURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
@@ -202,7 +210,86 @@ import ApplicationServices
         let key = identifier.flatMap { $0.isEmpty ? nil : "id:\($0)" }
             ?? "text:\(text.title)|\(text.detail)"
         guard remember(key) else { return }
-        notify("bell", text.title, text.detail)
+        let stacking = stackingIdentifier(of: banner)
+        let bundleIdentifier = stacking.flatMap(Self.bundleIdentifier(fromStackingIdentifier:))
+        notify(Update(
+            symbol: "bell",
+            title: text.title,
+            detail: text.detail,
+            bundleIdentifier: bundleIdentifier,
+            action: pressAction(for: banner)
+        ))
+    }
+
+    private func pressAction(for element: AXUIElement) -> ActivityAction? {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(element, &names) == .success,
+              let actions = names as? [String],
+              actions.contains(kAXPressAction as String) else { return nil }
+        return ActivityAction {
+            AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        }
+    }
+
+    private func stackingIdentifier(of element: AXUIElement) -> String? {
+        var budget = 64
+        if let direct = findStackingIdentifier(in: element, depth: 0, budget: &budget) {
+            return direct
+        }
+        var current = element
+        for _ in 0..<4 {
+            guard let parent = attribute(current, kAXParentAttribute),
+                  CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
+            let next = unsafeDowncast(parent, to: AXUIElement.self)
+            if let value = string(next, "AXStackingIdentifier"), !value.isEmpty {
+                return value
+            }
+            current = next
+        }
+        return nil
+    }
+
+    private func findStackingIdentifier(in node: AXUIElement, depth: Int, budget: inout Int) -> String? {
+        guard depth < 6, budget > 0 else { return nil }
+        budget -= 1
+        if let value = string(node, "AXStackingIdentifier"), !value.isEmpty {
+            return value
+        }
+        for child in children(node) {
+            if let found = findStackingIdentifier(in: child, depth: depth + 1, budget: &budget) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    nonisolated static func bundleIdentifier(fromStackingIdentifier raw: String) -> String? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if let range = text.range(of: "bundleIdentifier:") {
+            text = String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if let colon = text.lastIndex(of: ":"), !text.contains("://") {
+            let suffix = String(text[text.index(after: colon)...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if isBundleIdentifier(suffix) { return suffix }
+        }
+        let parts = text
+            .split(separator: ";")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter(isBundleIdentifier)
+        if let last = parts.last { return last }
+        return isBundleIdentifier(text) ? text : nil
+    }
+
+    private nonisolated static func isBundleIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty, !value.contains(where: \.isWhitespace) else { return false }
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return false }
+        return parts.allSatisfy { part in
+            !part.isEmpty && part.allSatisfy { character in
+                character.isLetter || character.isNumber || character == "-" || character == "_"
+            }
+        }
     }
 
     private func bannerText(of banner: AXUIElement) -> (title: String, detail: String)? {
@@ -282,13 +369,25 @@ import ApplicationServices
     private func notifyAccessNeeded() {
         guard !accessNoticeShown else { return }
         accessNoticeShown = true
-        notify("lock", "Нет доступа к баннерам", "Разрешите универсальный доступ в настройках macOS")
+        notify(Update(
+            symbol: "lock",
+            title: "Нет доступа к баннерам",
+            detail: "Разрешите универсальный доступ в настройках macOS",
+            bundleIdentifier: nil,
+            action: nil
+        ))
     }
 
     private func notifyAttachFailure() {
         guard !attachFailureShown else { return }
         attachFailureShown = true
-        notify("bell.slash", "Баннеры недоступны", "Проверьте разрешения macOS")
+        notify(Update(
+            symbol: "bell.slash",
+            title: "Баннеры недоступны",
+            detail: "Проверьте разрешения macOS",
+            bundleIdentifier: nil,
+            action: nil
+        ))
     }
 
     private func detach() {
