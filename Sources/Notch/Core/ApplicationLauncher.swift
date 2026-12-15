@@ -37,3 +37,18 @@ enum ApplicationLauncher {
         return result
     }
 }
+
+/// Known source applications for internal notifications and hook requests.
+enum NotificationApplication {
+    nonisolated static let orca = "com.stablyai.orca"
+    nonisolated static let t3Code = "com.t3tools.t3code"
+    nonisolated static let reminders = "com.apple.reminders"
+    nonisolated static let calendar = "com.apple.iCal"
+
+    nonisolated static func bundleIdentifier(forProvider provider: String) -> String? {
+        let value = provider.lowercased()
+        if value.contains("t3") { return t3Code }
+        if value.contains("orca") { return orca }
+        return nil
+    }
+}

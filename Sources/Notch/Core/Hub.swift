@@ -76,10 +76,30 @@ import Observation
         }
         agents.feedback = { [weak self] icon, title, text in
             guard let self else { return }
-            self.surface.receive(.init(symbol: icon, title: title, detail: text, section: .agents, priority: 1, source: title + text))
+            self.surface.receive(.init(
+                symbol: icon,
+                title: title,
+                detail: text,
+                section: .agents,
+                priority: 1,
+                source: title + text,
+                bundleIdentifier: NotificationApplication.orca
+            ))
             self.sounds.play(for: .agents, suppressed: self.isSoundSuppressed)
         }
-        hooks.notify = agents.feedback
+        hooks.notify = { [weak self] icon, title, text in
+            guard let self else { return }
+            self.surface.receive(.init(
+                symbol: icon,
+                title: title,
+                detail: text,
+                section: .agents,
+                priority: 1,
+                source: title + text,
+                bundleIdentifier: NotificationApplication.bundleIdentifier(forProvider: title)
+            ))
+            self.sounds.play(for: .agents, suppressed: self.isSoundSuppressed)
+        }
         mirror.notify = { [weak self] banner in
             self?.surface.receive(.init(
                 symbol: banner.symbol,

@@ -29,7 +29,8 @@ struct UpcomingItem: Equatable {
                     detail: event.start.formatted(date: .omitted, time: .shortened) + " · " + event.calendarTitle,
                     section: .day,
                     priority: 2,
-                    source: key
+                    source: key,
+                    bundleIdentifier: NotificationApplication.calendar
                 )
             )
         }
@@ -38,7 +39,8 @@ struct UpcomingItem: Equatable {
             let key = "task-\(reminder.id)-\(due.timeIntervalSince1970)"
             return Self(kind: .reminders, key: key, due: due, latest: due.addingTimeInterval(60),
                         card: Activity(symbol: "checklist", title: reminder.title, detail: reminder.listTitle,
-                                       section: .day, priority: 2, source: key))
+                                       section: .day, priority: 2, source: key,
+                                       bundleIdentifier: NotificationApplication.reminders))
         }
         return (meetings + tasks).sorted { $0.due < $1.due }
     }

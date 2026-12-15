@@ -15,6 +15,7 @@ import Testing
                                   reminders: reminders, now: now)
     #expect(items.map(\.due) == [now.addingTimeInterval(20), now.addingTimeInterval(60)])
     #expect(items.map(\.card.title) == ["A", "Meeting"])
+    #expect(items.map(\.card.bundleIdentifier) == ["com.apple.reminders", "com.apple.iCal"])
 }
 
 @Test func upcomingRespectsConfigurableLeadTime() {
@@ -40,4 +41,10 @@ import Testing
     #expect(five.first?.due == now.addingTimeInterval(600))
     #expect(ten.first?.due == now.addingTimeInterval(300))
     #expect(fifteen.first?.due == now)
+}
+
+@Test func notificationApplicationMapsProviderNames() {
+    #expect(NotificationApplication.bundleIdentifier(forProvider: "Orca") == "com.stablyai.orca")
+    #expect(NotificationApplication.bundleIdentifier(forProvider: "T3 Code") == "com.t3tools.t3code")
+    #expect(NotificationApplication.bundleIdentifier(forProvider: "claude") == nil)
 }

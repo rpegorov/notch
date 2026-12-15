@@ -183,7 +183,9 @@ struct AgentsView: View {
                                     .disabled((agents.drafts[item.id] ?? "").isEmpty || agents.sending.contains(item.id))
                             }
                         } else {
-                            Button("Открыть Orca") { NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Orca.app")) }
+                            Button("Открыть Orca") {
+                                _ = ApplicationLauncher.open(bundleIdentifier: NotificationApplication.orca)
+                            }
                         }
                     }
                 }
