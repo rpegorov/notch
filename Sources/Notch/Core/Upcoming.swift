@@ -68,9 +68,13 @@ struct UpcomingItem: Equatable {
         observe()
     }
 
-    @objc private func reload() {
-        agenda.advance(to: Date())
-        agenda.refreshConnections()
+    @objc private nonisolated func reload() {
+        // Calendar day changes can be posted from a background queue.
+        Task { @MainActor [weak self] in
+            guard let self, self.isRunning else { return }
+            self.agenda.advance(to: Date())
+            self.agenda.refreshConnections()
+        }
     }
 
     private func observe() {

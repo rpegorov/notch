@@ -115,6 +115,27 @@ private func timer(_ model: AgendaModel, labelled label: String) -> AgendaTimer?
 
 // MARK: - Suites
 
+@Test @MainActor
+func upcomingHandlesBackgroundDayChange() async throws {
+    let clock = AgendaTestClock(now: .distantPast)
+    let model = makeAgendaModel(clock: clock)
+    let upcoming = Upcoming(agenda: model, surface: Surface())
+    upcoming.start()
+    defer { upcoming.stop() }
+
+    let before = Date()
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global().async {
+            NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+            continuation.resume()
+        }
+    }
+    for _ in 0..<100 where model.now < before {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.now >= before)
+}
+
 @Suite("Agenda meeting links")
 struct AgendaMeetingLinkTests {
     @Test func eventURLWins() {
