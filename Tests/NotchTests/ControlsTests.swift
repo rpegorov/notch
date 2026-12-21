@@ -299,6 +299,7 @@ private func osd(displayID: Int?) -> OsdNotification {
     #expect(try decode(#"{"controlTarget":"keyboardBrightness","value":0.25}"#) == LevelHUD(.keyboard, 0.25))
     #expect(try decode(#"{"controlTarget":"contrast","value":0.8}"#) == LevelHUD(.contrast, 0.8))
     #expect(try decode(#"{"systemIconID":1,"lock":true}"#) == LevelHUD(.brightness, nil, locked: true))
+    #expect(try decode(#"{"systemIconID":1,"controlTarget":"hardwareBacklight","value":40,"maxValue":100}"#) == LevelHUD(.brightness, 0.4))
     #expect(try decode(#"{"systemIconID":3,"maxValue":0,"value":9}"#) == nil)
     #expect(try decode(#"{"controlTarget":"other","value":1}"#) == nil)
     #expect(LevelHUD(osd: osd(displayID: 1)) == LevelHUD(.brightness, 0.5))
@@ -365,4 +366,66 @@ private func osd(displayID: Int?) -> OsdNotification {
     while next.busy { await Task.yield() }
     #expect(provider.writes == writes)
     #expect(next.message != nil)
+}
+
+@Test @MainActor func levelHUDSessionAutoCoordinatesAndRespectsExplicitOptOut() async throws {
+    let name = "NotchHUDAutoTests-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let provider = HUDProvider()
+    let original = provider.values
+    var transitions = 0
+    let session = HUDSession(defaults: defaults, request: provider.request)
+    session.onStateChange = { transitions += 1 }
+
+    #expect(!session.enabled)
+    #expect(!session.shouldManage)
+    #expect(!session.active)
+
+    session.setAutomatic(true)
+    while session.busy { await Task.yield() }
+    #expect(session.shouldManage)
+    #expect(session.active)
+    #expect(provider.values["osdShowBasic"] == "off")
+    #expect(provider.values["osdIntegrationNotification"] == "on")
+    #expect(transitions >= 1)
+
+    session.markDisconnected()
+    #expect(!session.active)
+
+    session.setAutomatic(false)
+    while session.busy { await Task.yield() }
+    #expect(!session.shouldManage)
+    #expect(!session.active)
+    #expect(provider.values == original)
+    #expect(!session.needsRestore)
+
+    // Explicit opt-out prevents automatic takeover until re-enabled.
+    session.configure(false)
+    while session.busy { await Task.yield() }
+    session.setAutomatic(true)
+    while session.busy { await Task.yield() }
+    #expect(!session.shouldManage)
+    #expect(!session.active)
+    #expect(provider.values == original)
+}
+
+@Test @MainActor func controlsModelShowsBrightnessOSDAndMarksBetterDisplayAvailable() {
+    let model = ControlsModel()
+    var received: [LevelHUD] = []
+    model.showLevel = { received.append($0) }
+    #expect(model.betterDisplay == .unknown)
+
+    model.receive(osd: OsdNotification(
+        displayID: 1,
+        systemIconID: 1,
+        customSymbol: nil,
+        text: nil,
+        controlTarget: "combinedBrightness",
+        value: 32,
+        maxValue: 64
+    ))
+
+    #expect(model.betterDisplay == .available)
+    #expect(received == [LevelHUD(.brightness, 0.5)])
 }

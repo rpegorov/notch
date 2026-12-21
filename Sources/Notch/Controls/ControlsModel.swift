@@ -54,6 +54,36 @@ final class ControlsModel {
     let keys = HUDKeys()
     private let panel = BuiltInBrightness.shared
     private var lastPanelWrite: (value: Double, date: Date)?
+    private var lastExternalWrite: [CGDirectDisplayID: (value: Double, date: Date)] = [:]
+    private var externalKeyWriters: [CGDirectDisplayID: Task<Void, Never>] = [:]
+    private var wakeRefreshTask: Task<Void, Never>?
+    private var manageHUD = false
+
+    nonisolated static func preferredDisplayID(
+        screens: [(id: CGDirectDisplayID, frame: CGRect)],
+        pointer: CGPoint,
+        mainID: CGDirectDisplayID?,
+        builtInID: CGDirectDisplayID?
+    ) -> CGDirectDisplayID? {
+        if let hovered = screens.first(where: { $0.frame.contains(pointer) })?.id {
+            return hovered
+        }
+        return mainID ?? builtInID ?? screens.first?.id
+    }
+
+    private func activeDisplayID() -> CGDirectDisplayID? {
+        let screens = NSScreen.screens.compactMap { screen -> (id: CGDirectDisplayID, frame: CGRect)? in
+            guard let id = Self.displayID(of: screen) else { return nil }
+            return (id, screen.frame)
+        }
+        let mainID = NSScreen.main.flatMap(Self.displayID(of:))
+        return Self.preferredDisplayID(
+            screens: screens,
+            pointer: NSEvent.mouseLocation,
+            mainID: mainID,
+            builtInID: builtInID
+        )
+    }
 
     var builtInID: CGDirectDisplayID? {
         displays.first { CGDisplayIsBuiltin($0.id) != 0 }?.id
@@ -87,10 +117,16 @@ final class ControlsModel {
 
     func handleKey(_ key: HUDKey, fine: Bool) -> Bool {
         if key.isDisplay {
-            guard let id = builtInID, let observed = panel?.read(id) else { return false }
-            // DisplayServices may still be fading toward the last requested level.
-            let level = lastPanelWrite.flatMap { Date().timeIntervalSince($0.date) < 0.25 ? $0.value : nil }
-            return writePanel(key.adjusted(level ?? observed, fine: fine), id: id, announce: true)
+            let targetID = activeDisplayID()
+            if let id = builtInID, targetID == nil || targetID == id, let observed = panel?.read(id) {
+                // DisplayServices may still be fading toward the last requested level.
+                let level = lastPanelWrite.flatMap { Date().timeIntervalSince($0.date) < 0.25 ? $0.value : nil }
+                return writePanel(key.adjusted(level ?? observed, fine: fine), id: id, announce: true)
+            }
+            if let id = targetID, betterDisplay.isAvailable {
+                return adjustExternalDisplay(id, key: key, fine: fine)
+            }
+            return false
         }
         guard outputID != 0, engine.defaultDevice(input: false) == outputID else { return false }
         refreshVolume()
@@ -130,6 +166,12 @@ final class ControlsModel {
         hudSession = HUDSession { commands, parameters in
             await client.request(commands: commands, parameters: parameters)
         }
+        hudSession.onStateChange = { [weak self] in
+            self?.syncTapPlacement()
+        }
+        keys.onPreferenceChange = { [weak self] in
+            self?.syncHUDCoordination()
+        }
     }
 
     var isVolumeAdjustable: Bool { volume.isAdjustable }
@@ -161,6 +203,7 @@ final class ControlsModel {
     func start(manageHUD: Bool = false) {
         guard !running else { return }
         running = true
+        self.manageHUD = manageHUD
         let client = client
         client.start(onOSD: { [weak self] osd in
             Task { @MainActor in self?.receive(osd: osd) }
@@ -169,9 +212,11 @@ final class ControlsModel {
                 guard let self else { return }
                 if launched {
                     self.refreshBetterDisplay()
-                    if manageHUD { self.hudSession.resume() }
                 } else {
                     self.betterDisplay = .unavailable("BetterDisplay не запущен")
+                    self.hudSession.markDisconnected()
+                    self.syncHUDCoordination()
+                    if self.manageHUD { self.keys.refresh() }
                     if self.allDisplays {
                         self.allDisplays = false
                         self.selectedDisplayID = self.builtInID
@@ -202,7 +247,10 @@ final class ControlsModel {
     func stop() {
         guard running else { return }
         running = false
+        manageHUD = false
         keys.stop()
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = nil
         probeTask?.cancel()
         probeTask = nil
         readTask?.cancel()
@@ -210,6 +258,8 @@ final class ControlsModel {
         readGeneration += 1
         writer?.cancel()
         writer = nil
+        for task in externalKeyWriters.values { task.cancel() }
+        externalKeyWriters.removeAll()
         pendingBrightness = nil
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
@@ -217,6 +267,86 @@ final class ControlsModel {
         }
         client.stop()
         engine.stop()
+    }
+
+    func handleSystemWake() {
+        guard running else { return }
+        syncDisplays()
+        refreshBetterDisplay()
+        guard manageHUD, keys.audio || keys.display else { return }
+        keys.refresh()
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled, let self, self.running, self.manageHUD,
+                  self.keys.audio || self.keys.display else { return }
+            self.keys.updateCompetingApp()
+            if !self.keys.active || (self.keys.placement == .headInsertEventTap && self.keys.competingApp != nil) {
+                self.keys.refresh()
+            }
+        }
+    }
+
+    func syncHUDCoordination() {
+        guard manageHUD else { return }
+        if betterDisplay.isAvailable {
+            hudSession.setAutomatic(keys.display)
+            if hudSession.shouldManage, !hudSession.active, !hudSession.busy {
+                hudSession.resume()
+            }
+        } else {
+            hudSession.markDisconnected()
+        }
+        syncTapPlacement()
+    }
+
+    private func syncTapPlacement() {
+        guard manageHUD else { return }
+        keys.setPlacement(hudSession.active ? .tailAppendEventTap : .headInsertEventTap)
+    }
+
+    private func adjustExternalDisplay(_ id: CGDirectDisplayID, key: HUDKey, fine: Bool) -> Bool {
+        let recent = lastExternalWrite[id].flatMap { Date().timeIntervalSince($0.date) < 0.5 ? $0.value : nil }
+        guard let base = recent ?? brightnessValues[id] else {
+            seedExternalBrightness(for: id)
+            return false
+        }
+        let next = key.adjusted(base, fine: fine)
+        lastExternalWrite[id] = (next, Date())
+        brightnessValues[id] = next
+        if brightnessTargets.contains(where: { $0.id == id }) {
+            applyBrightness([:])
+        }
+        showLevel(LevelHUD(.brightness, next))
+        echoSuppressor.note(displayIDs: [id])
+        externalKeyWriters[id]?.cancel()
+        let client = client
+        externalKeyWriters[id] = Task { [weak self] in
+            let command = BrightnessCommand(displayID: id, value: next)
+            _ = await client.request(
+                commands: command.commands,
+                parameters: command.parameters,
+                timeout: .milliseconds(700)
+            )
+            guard !Task.isCancelled else { return }
+            self?.externalKeyWriters[id] = nil
+        }
+        return true
+    }
+
+    private func seedExternalBrightness(for id: CGDirectDisplayID) {
+        let client = client
+        Task { [weak self] in
+            let command = BrightnessCommand(displayID: id, value: nil)
+            if let reply = await client.request(
+                commands: command.commands,
+                parameters: command.parameters,
+                timeout: .milliseconds(600)
+            ), reply.result != false,
+               let value = BetterDisplayPayload.brightness(from: reply.payload) {
+                self?.brightnessValues[id] = value
+            }
+        }
     }
 
     // MARK: Audio
@@ -316,6 +446,12 @@ final class ControlsModel {
             allDisplays = false
         }
         readBrightness()
+        if manageHUD, keys.audio || keys.display {
+            keys.updateCompetingApp()
+            if !keys.active || (keys.placement == .headInsertEventTap && keys.competingApp != nil) {
+                keys.refresh()
+            }
+        }
     }
 
     func selectScreen(_ id: CGDirectDisplayID) {
@@ -351,6 +487,8 @@ final class ControlsModel {
         brightnessAvailable = readPanel()
         guard BetterDisplayClient.isRunning() else {
             betterDisplay = .unavailable("BetterDisplay не запущен")
+            hudSession.markDisconnected()
+            syncHUDCoordination()
             return
         }
         betterDisplay = .unknown
@@ -361,12 +499,20 @@ final class ControlsModel {
             guard let self, !Task.isCancelled else { return }
             self.betterDisplay = BetterDisplayAvailability.evaluate(isRunning: true, reply: reply)
             if self.betterDisplay.isAvailable { self.readBrightness() }
+            self.syncHUDCoordination()
         }
     }
 
     func readBrightness() {
         readTask?.cancel()
-        if readPanel() { return }
+        if readPanel() {
+            if betterDisplay.isAvailable {
+                for display in displays where display.id != builtInID && brightnessValues[display.id] == nil {
+                    seedExternalBrightness(for: display.id)
+                }
+            }
+            return
+        }
         let targets = brightnessTargets
         guard betterDisplay.isAvailable, !targets.isEmpty else {
             brightnessAvailable = false
@@ -480,8 +626,11 @@ final class ControlsModel {
 
     /// External OSD events update the slider. Echoes of Notch's own writes are
     /// consumed by the suppressor and stay silent.
-    private func receive(osd: OsdNotification) {
-        let externalHUD = self.externalHUD || hudSession.enabled
+    func receive(osd: OsdNotification) {
+        if !betterDisplay.isAvailable {
+            betterDisplay = .available
+        }
+        let externalHUD = self.externalHUD || hudSession.shouldManage || hudSession.active
         guard let hud = LevelHUD(osd: osd) else { return }
         guard hud.kind == .brightness, !hud.locked else {
             if externalHUD { showLevel(hud) }

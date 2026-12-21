@@ -45,22 +45,70 @@ struct HUDKeySequence {
     }
 }
 
+struct HUDTapEntry: Equatable, Sendable {
+    let pid: pid_t
+    let enabled: Bool
+    let isFilter: Bool
+    let matchesSystemDefined: Bool
+}
+
 @MainActor @Observable final class HUDKeys {
+    static let systemDefinedMask = CGEventMask(1) << NSEvent.EventType.systemDefined.rawValue
+
     var audio = UserDefaults.standard.bool(forKey: "hud.audioKeys") {
-        didSet { UserDefaults.standard.set(audio, forKey: "hud.audioKeys"); refresh() }
+        didSet {
+            UserDefaults.standard.set(audio, forKey: "hud.audioKeys")
+            refresh()
+            onPreferenceChange()
+        }
     }
     var display = UserDefaults.standard.bool(forKey: "hud.displayKeys") {
-        didSet { UserDefaults.standard.set(display, forKey: "hud.displayKeys"); refresh() }
+        didSet {
+            UserDefaults.standard.set(display, forKey: "hud.displayKeys")
+            refresh()
+            onPreferenceChange()
+        }
     }
     private(set) var active = false
+    private(set) var competingApp: String?
+    @ObservationIgnored var placement: CGEventTapPlacement = .headInsertEventTap
     @ObservationIgnored var perform: (HUDKey, Bool) -> Bool = { _, _ in false }
+    @ObservationIgnored var onPreferenceChange: () -> Void = {}
     @ObservationIgnored private var tap: CFMachPort?
+    @ObservationIgnored private var runLoopSource: CFRunLoopSource?
+    @ObservationIgnored private var recoveryTask: Task<Void, Never>?
     @ObservationIgnored private var sequence = HUDKeySequence()
 
+    nonisolated static func competingUpstreamPID(in entries: [HUDTapEntry], ownPID: pid_t) -> pid_t? {
+        for entry in entries {
+            guard entry.enabled, entry.isFilter, entry.matchesSystemDefined else { continue }
+            if entry.pid == ownPID { return nil }
+            return entry.pid
+        }
+        return nil
+    }
+
+    func setPlacement(_ newPlacement: CGEventTapPlacement) {
+        let changed = placement != newPlacement
+        placement = newPlacement
+        if changed || (placement == .headInsertEventTap && competingApp != nil) {
+            refresh()
+        } else {
+            updateCompetingApp()
+        }
+    }
+
     func stop() {
+        recoveryTask?.cancel()
+        recoveryTask = nil
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        runLoopSource = nil
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil
         active = false
+        competingApp = nil
         sequence = HUDKeySequence()
     }
 
@@ -69,8 +117,8 @@ struct HUDKeySequence {
         guard audio || display, AXIsProcessTrusted() else { return }
         // The source is installed only on the main run loop. No ordinary key events.
         guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-            eventsOfInterest: CGEventMask(1) << NSEvent.EventType.systemDefined.rawValue,
+            tap: .cgSessionEventTap, place: placement, options: .defaultTap,
+            eventsOfInterest: Self.systemDefinedMask,
             callback: { _, type, event, context in
                 guard let context else { return Unmanaged.passUnretained(event) }
                 let owner = Unmanaged<HUDKeys>.fromOpaque(context).takeUnretainedValue()
@@ -80,9 +128,39 @@ struct HUDKeySequence {
         ) else { return }
         tap = port
         let source = CFMachPortCreateRunLoopSource(nil, port, 0)
+        runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
         active = CGEvent.tapIsEnabled(tap: port)
+        updateCompetingApp()
+    }
+
+    func updateCompetingApp() {
+        guard active, placement == .headInsertEventTap else {
+            competingApp = nil
+            return
+        }
+        competingApp = Self.detectCompetingUpstreamApp()
+    }
+
+    private static func detectCompetingUpstreamApp() -> String? {
+        var count: UInt32 = 0
+        guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return nil }
+        var list = Array(repeating: CGEventTapInformation(), count: Int(count))
+        guard CGGetEventTapList(count, &list, &count) == .success else { return nil }
+        let entries = list.prefix(Int(count)).compactMap { info -> HUDTapEntry? in
+            guard info.tapPoint == .cgSessionEventTap || info.tapPoint == .cghidEventTap else { return nil }
+            return HUDTapEntry(
+                pid: info.tappingProcess,
+                enabled: info.enabled,
+                isFilter: info.options == .defaultTap,
+                matchesSystemDefined: (info.eventsOfInterest & systemDefinedMask) != 0
+            )
+        }
+        guard let pid = competingUpstreamPID(in: entries, ownPID: ProcessInfo.processInfo.processIdentifier) else {
+            return nil
+        }
+        return NSRunningApplication(processIdentifier: pid)?.localizedName ?? "другое приложение"
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
@@ -90,10 +168,24 @@ struct HUDKeySequence {
             if let tap, type == .tapDisabledByTimeout { CGEvent.tapEnable(tap: tap, enable: true) }
             active = tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false
             sequence = HUDKeySequence()
+            if !active, audio || display, AXIsProcessTrusted() {
+                scheduleRecovery()
+            }
             return false
         }
         return sequence.consume(event: event) { key, fine in
             (key.isDisplay ? display : audio) && perform(key, fine)
+        }
+    }
+
+    private func scheduleRecovery() {
+        guard recoveryTask == nil else { return }
+        recoveryTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            self.recoveryTask = nil
+            guard !self.active, self.audio || self.display, AXIsProcessTrusted() else { return }
+            self.refresh()
         }
     }
 }

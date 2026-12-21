@@ -9,61 +9,105 @@ import Observation
     private let backupKey = "hud.savedBasicOSD"
     private let enabledKey = "hud.manageBasicOSD"
     private let desired = ["osdShowBasic": "off", "osdIntegrationNotification": "on"]
-    private(set) var enabled: Bool
+    private var explicitEnabled: Bool?
+    private(set) var automatic = false
+    private(set) var active = false
     private(set) var message: String?
     private(set) var failed = false
     private(set) var busy = false
+    @ObservationIgnored var onStateChange: () -> Void = {}
     private var operation: Task<Void, Never>?
+    private var pendingSync = false
     private var quitting = false
 
     init(defaults: UserDefaults = .standard, request: @escaping Request) {
         self.defaults = defaults
         self.request = request
-        enabled = defaults.bool(forKey: enabledKey)
+        explicitEnabled = defaults.object(forKey: enabledKey) as? Bool
     }
+
+    var enabled: Bool { explicitEnabled ?? false }
+
+    /// Automatic coordination applies only while the user has not explicitly
+    /// opted out of replacing BetterDisplay's basic HUD.
+    var shouldManage: Bool { explicitEnabled ?? automatic }
 
     var needsRestore: Bool { busy || defaults.object(forKey: backupKey) != nil }
 
     func configure(_ enabled: Bool) {
         guard !busy, !quitting else { return }
-        self.enabled = enabled
+        explicitEnabled = enabled
         defaults.set(enabled, forKey: enabledKey)
         resume()
     }
 
+    func setAutomatic(_ enabled: Bool) {
+        guard !quitting else { return }
+        let changed = automatic != enabled
+        automatic = enabled
+        guard explicitEnabled == nil else { return }
+        if changed || (shouldManage && !active) || (!shouldManage && needsRestore) {
+            resume()
+        }
+    }
+
+    func markDisconnected() {
+        guard active else { return }
+        active = false
+        onStateChange()
+    }
+
     func resume() {
-        guard !busy, !quitting, enabled || needsRestore else { return }
+        guard !quitting else { return }
+        if busy {
+            pendingSync = true
+            return
+        }
+        guard shouldManage || needsRestore else { return }
         busy = true
         failed = false
+        pendingSync = false
         operation = Task {
-            defer { busy = false }
-            message = nil
-            if enabled {
-                guard let current = await read() else {
-                    failed = true
-                    message = "Нет ответа от BetterDisplay. Проверьте интеграцию и повторите."
-                    return
-                }
-                if defaults.object(forKey: backupKey) == nil {
-                    defaults.set(current, forKey: backupKey)
-                }
-                let ready = current == desired ? true : await apply(desired)
-                if ready {
-                    message = "Индикаторы BetterDisplay переданы Notch."
-                    return
-                }
-                await restore()
-                failed = true
-                if message == nil { message = "Передача HUD не подтверждена. Настройки восстановлены." }
-            } else {
-                await restore()
+            defer {
+                busy = false
+                onStateChange()
             }
+            repeat {
+                pendingSync = false
+                message = nil
+                if shouldManage {
+                    guard let current = await read() else {
+                        active = false
+                        failed = true
+                        message = "Нет ответа от BetterDisplay. Проверьте интеграцию и повторите."
+                        continue
+                    }
+                    if defaults.object(forKey: backupKey) == nil {
+                        defaults.set(current, forKey: backupKey)
+                    }
+                    let ready = current == desired ? true : await apply(desired)
+                    if ready {
+                        active = true
+                        failed = false
+                        message = "Индикаторы BetterDisplay переданы Notch."
+                        continue
+                    }
+                    active = false
+                    await restore()
+                    failed = true
+                    if message == nil { message = "Передача HUD не подтверждена. Настройки восстановлены." }
+                } else {
+                    active = false
+                    await restore()
+                }
+            } while pendingSync && !quitting
         }
     }
 
     func shutdown() async {
         quitting = true
         await operation?.value
+        active = false
         await restore()
     }
 

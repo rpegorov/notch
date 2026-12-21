@@ -101,3 +101,54 @@ import Testing
     #expect(lower.minY == frame.minY + 48)
     #expect(frame.contains(upper) && frame.contains(lower))
 }
+
+@Test func HUDCompetingUpstreamTapDetection() {
+    let own: pid_t = 200
+    let competitor: pid_t = 100
+    let entries: [HUDTapEntry] = [
+        .init(pid: 50, enabled: false, isFilter: true, matchesSystemDefined: true),
+        .init(pid: 60, enabled: true, isFilter: false, matchesSystemDefined: true),
+        .init(pid: 70, enabled: true, isFilter: true, matchesSystemDefined: false),
+        .init(pid: competitor, enabled: true, isFilter: true, matchesSystemDefined: true),
+        .init(pid: own, enabled: true, isFilter: true, matchesSystemDefined: true)
+    ]
+    #expect(HUDKeys.competingUpstreamPID(in: entries, ownPID: own) == competitor)
+
+    let ownFirst: [HUDTapEntry] = [
+        .init(pid: 60, enabled: true, isFilter: false, matchesSystemDefined: true),
+        .init(pid: own, enabled: true, isFilter: true, matchesSystemDefined: true),
+        .init(pid: competitor, enabled: true, isFilter: true, matchesSystemDefined: true)
+    ]
+    #expect(HUDKeys.competingUpstreamPID(in: ownFirst, ownPID: own) == nil)
+}
+
+@Test func HUDActiveDisplayPrefersScreenUnderPointer() {
+    let screens: [(id: CGDirectDisplayID, frame: CGRect)] = [
+        (1, CGRect(x: 0, y: 0, width: 1512, height: 982)),
+        (46, CGRect(x: 1512, y: 0, width: 1920, height: 1080))
+    ]
+    #expect(ControlsModel.preferredDisplayID(
+        screens: screens,
+        pointer: CGPoint(x: 2000, y: 500),
+        mainID: 1,
+        builtInID: 1
+    ) == 46)
+    #expect(ControlsModel.preferredDisplayID(
+        screens: screens,
+        pointer: CGPoint(x: 500, y: 500),
+        mainID: 46,
+        builtInID: 1
+    ) == 1)
+    #expect(ControlsModel.preferredDisplayID(
+        screens: screens,
+        pointer: CGPoint(x: -500, y: -500),
+        mainID: 46,
+        builtInID: 1
+    ) == 46)
+    #expect(ControlsModel.preferredDisplayID(
+        screens: screens,
+        pointer: CGPoint(x: -500, y: -500),
+        mainID: nil,
+        builtInID: 1
+    ) == 1)
+}

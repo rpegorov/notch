@@ -132,7 +132,11 @@ import AppKit
             name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(hide),
             name: NSWorkspace.screensDidSleepNotification, object: nil)
-        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification] {
+        for name in [
+            NSWorkspace.sessionDidBecomeActiveNotification,
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification
+        ] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(resume), name: name, object: nil)
         }
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
@@ -187,7 +191,10 @@ import AppKit
                                   detail: mounted ? "Диск подключён" : "Диск извлечён", section: .files, priority: 4))
     }
 
-    @objc func resume() { hub.surface.suspended = false }
+    @objc func resume() {
+        hub.surface.suspended = false
+        hub.controls.handleSystemWake()
+    }
 
     @objc func hide() {
         hub.surface.suspended = true

@@ -84,7 +84,16 @@ struct HUDSettings: View {
                 Toggle("Яркость встроенного экрана", isOn: $keys.display)
                 if keys.audio || keys.display {
                     if keys.active {
-                        Label("Перехват клавиш включён", systemImage: "checkmark.circle").foregroundStyle(.mint)
+                        if hub.controls.hudSession.active {
+                            Label("Перехват клавиш включён · яркость через BetterDisplay", systemImage: "checkmark.circle")
+                                .foregroundStyle(.mint)
+                        } else if let competing = keys.competingApp {
+                            Text("Клавиши яркости или звука может перехватывать \(competing) раньше Notch.")
+                                .foregroundStyle(.orange)
+                            Button("Перехватить снова") { keys.refresh() }
+                        } else {
+                            Label("Перехват клавиш включён", systemImage: "checkmark.circle").foregroundStyle(.mint)
+                        }
                     } else {
                         Text("Разрешите Notch управлять Mac в разделе «Универсальный доступ», затем повторите проверку.")
                         HStack {
@@ -199,7 +208,7 @@ struct HUDSettings: View {
             @Bindable var controls = hub.controls
             let session = controls.hudSession
             Toggle("Заменить HUD BetterDisplay", isOn: Binding(
-                get: { session.enabled }, set: { session.configure($0) }
+                get: { session.shouldManage }, set: { session.configure($0) }
             )).disabled(session.busy)
             if session.busy { ProgressView().controlSize(.small) }
             if let message = session.message {
@@ -214,7 +223,7 @@ struct HUDSettings: View {
                 Text("Для показа HUD выберите «Звук и яркость → Карточка» и разрешите новые события.")
                     .font(.caption).foregroundStyle(.orange)
             }
-            if !session.enabled {
+            if !session.shouldManage {
                 Toggle("Принимать события при ручной настройке", isOn: $controls.externalHUD)
             }
         }

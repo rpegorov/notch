@@ -33,7 +33,7 @@ struct LevelHUD: Equatable {
         else if target.contains("contrast") { kind = .contrast }
         else if osd.systemIconID == 3 || target.contains("volume") { kind = .volume }
         else if target.contains("mute") { kind = .mute }
-        else if target.contains("brightness") || (target.isEmpty && osd.systemIconID == 1) { kind = .brightness }
+        else if osd.systemIconID == 1 || target.contains("brightness") || target.contains("backlight") { kind = .brightness }
         else { return nil }
         let level = BetterDisplayPayload.fraction(value: osd.value, maxValue: osd.maxValue)
         guard level != nil || kind == .mute || osd.lock == true else { return nil }
